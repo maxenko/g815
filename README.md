@@ -19,19 +19,21 @@ builds timed key sequences for the side keys.
 
 ## Install
 
-Download the zip from Releases, unpack it, and run this in PowerShell from that
-folder:
+Download `g815-<version>-setup.exe` from
+[Releases](https://github.com/maxenko/g815/releases/latest) and run it. It installs to
+`%LOCALAPPDATA%\g815` and starts at sign-in, for your account only. No administrator
+rights are needed. The programs are not code-signed, so Windows may warn about them.
+
+Quit G HUB first: two programs setting the lights will fight. Uninstall it like any
+other program, in Windows Settings. Updating and uninstalling keep your settings, themes
+and macros.
+
+There is also a zip with the same programs. Unpack it and run this in PowerShell from
+that folder, or with `-Remove` to uninstall:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
-
-It copies the programs to `%LOCALAPPDATA%\g815` and starts them at sign-in, for
-your account only. No administrator rights are needed. The programs are not
-code-signed, so Windows may warn about them.
-
-Quit G HUB first: two programs setting the lights will fight. To uninstall, run
-the same command with `-Remove`; your settings and themes are kept.
 
 ## Designer
 
@@ -253,7 +255,7 @@ with Visual Studio's C++ build tools.
 | Build, then install | `cargo build --release --workspace`, then `.\install.ps1` |
 | Test, without a keyboard | `cargo test --workspace` |
 | Check on a real keyboard (run `g815 stop` first) | `.\check.ps1` |
-| Make the release zip | `.\package.ps1` |
+| Make the release zip, and the installer if Inno Setup 6 is there | `.\package.ps1` |
 | Draw the icon again (Python, Pillow) | `python tools\icon.py` |
 | List a G815's HID++ features, read-only (Python) | `python tools\hidpp_features.py` |
 

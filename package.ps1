@@ -41,6 +41,16 @@ $notices += "==== Rust standard library (MIT OR Apache-2.0) ====", (Get-Content 
 $notices | Out-File "$out\THIRD-PARTY-LICENSES.txt" -Encoding utf8
 Compress-Archive "$out\*" "dist\$name.zip" -Force
 [IO.File]::WriteAllText("$PSScriptRoot\dist\$name.zip.sha256", "$((Get-FileHash "dist\$name.zip").Hash.ToLower())  $name.zip`n")
-Get-ChildItem $out, "dist\$name.zip*" | Select-Object Name, Length
+
+# The installer, if Inno Setup 6 is here. Releases need it, so GitHub insists.
+$iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+$setup = "dist\g815-$($app.version)-setup.exe"
+if ($iscc) {
+    & $iscc /Qp "/DVersion=$($app.version)" "/DFiles=$out" installer.iss
+    if ($LASTEXITCODE) { throw 'building the installer failed' }
+    [IO.File]::WriteAllText("$PSScriptRoot\$setup.sha256", "$((Get-FileHash $setup).Hash.ToLower())  $(Split-Path $setup -Leaf)`n")
+} elseif ($env:CI) { throw 'Inno Setup 6 was not found' } else { Write-Warning 'No installer was built. It needs Inno Setup 6.' }
+Get-ChildItem $out, "dist\$name.zip*", "$setup*" | Select-Object Name, Length
 
 } finally { Pop-Location }

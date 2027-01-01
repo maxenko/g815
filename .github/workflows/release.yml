@@ -1,4 +1,4 @@
-# Pushing a tag such as v0.1.0 builds the zip and opens a draft release.
+# Pushing a tag such as v0.1.0 builds the zip and the installer, and opens a draft release.
 name: Release
 on:
   push:
@@ -16,6 +16,6 @@ jobs:
           if ($env:GITHUB_REF_NAME -ne "v$version") { throw "The tag is $env:GITHUB_REF_NAME, but the version is $version" }
       - run: cargo test --workspace --locked
       - run: .\package.ps1
-      - run: gh release create $env:GITHUB_REF_NAME (Get-Item dist\*.zip, dist\*.sha256) --draft --generate-notes
+      - run: gh release create $env:GITHUB_REF_NAME (Get-Item dist\*.zip, dist\*-setup.exe, dist\*.sha256) --draft --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

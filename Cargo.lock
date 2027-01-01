@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "g815"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "embed-resource",
  "toml",
@@ -536,7 +536,7 @@ dependencies = [
 
 [[package]]
 name = "g815-designer"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "embed-resource",
  "g815",
