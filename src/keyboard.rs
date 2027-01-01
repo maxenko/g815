@@ -6,6 +6,9 @@
 //! for the color of each key, and each feature has numbered functions. A call names
 //! both: `hid.call(feature, function, parameters)`. The position of a feature differs
 //! between firmware versions, so [`Keyboard::open`] asks for it first.
+//!
+//! What the functions do was learned from OpenRGB, gkeys-rs, PeriHub's notes and
+//! g810-led, and checked on a real G815. See the credits in the README.
 use crate::Result;
 use crate::hid::{Hid, Report};
 use crate::look::{Animation, Kind};
@@ -101,7 +104,7 @@ fn zone_effects(a: &Animation) -> [(u8, u8, [u8; 10]); 2] {
 }
 
 /// The logo's effect and then that of the keys, as a stored profile has them: a number
-/// that means the same for both, and the settings [`zone_effects`] gives.
+/// that means the same for both, and the settings `zone_effects` gives.
 pub type StoredEffects = [u8; 22];
 
 /// Lighting that can be stored in the keyboard.

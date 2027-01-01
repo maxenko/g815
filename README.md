@@ -261,13 +261,32 @@ with Visual Studio's C++ build tools.
 
 ## Credits
 
-The protocol was learned from the work of
-[OpenRGB](https://github.com/CalcProgrammer1/OpenRGB),
-[gkeys-rs](https://github.com/csutcliff/gkeys-rs),
-[PeriHub](https://github.com/hex-dump/perihub) and the projects its notes cite,
-including [g810-led](https://github.com/MatMoul/g810-led),
-[libratbag](https://github.com/libratbag/libratbag) and
-[Solaar](https://github.com/pwr-Solaar/Solaar).
+Logitech has published parts of its HID++ protocol, but we know of no guide to the G815.
+g815 exists because the people behind these projects worked it out and shared it:
 
-MIT licensed. Not affiliated with or endorsed by Logitech. Logitech, G HUB and
-LIGHTSYNC are trademarks of their owner.
+| Project | What we learned from it | License |
+|---|---|---|
+| [OpenRGB](https://github.com/CalcProgrammer1/OpenRGB) | The G815's lights and their numbers, and how to color them one by one | GPL-2.0 |
+| [gkeys-rs](https://github.com/csutcliff/gkeys-rs) | How G1 to G5, M1 to M3 and MR report to the PC | GPL-3.0 |
+| [PeriHub](https://github.com/hex-dump/perihub) | Its [lighting notes](https://github.com/hex-dump/perihub/blob/main/docs/protocols/logitech-keyboard-lighting.md): effects, brightness, and taking and handing back control | MIT |
+| [g810-led](https://github.com/MatMoul/g810-led) | The settings of the keyboard's own effects, and the numbers of its media keys | GPL-3.0 |
+| [libratbag](https://github.com/libratbag/libratbag) | How profiles are stored in the keyboard and written to it | MIT |
+
+PeriHub's notes build on others in turn, among them
+[Solaar](https://github.com/pwr-Solaar/Solaar),
+[logirgb](https://github.com/mevdschee/logirgb) and
+[logi-ghub-linux](https://github.com/theo-antonescu/logi-ghub-linux).
+
+These projects were read to understand the keyboard, and what they say was checked on a
+real one. The code here was written for g815 and is not taken from them. If you think
+something is missing or credited wrongly, please
+[open an issue](https://github.com/maxenko/g815/issues).
+
+The look of the designer is a bow to the work of The Designers Republic. The Asteroids
+mode is a bow to Atari's arcade game of 1979. The libraries that are built into the
+programs are listed with their licenses in `THIRD-PARTY-LICENSES.txt`, which comes with
+every release.
+
+g815 is MIT licensed. It is not affiliated with or endorsed by Logitech, Atari, The
+Designers Republic or the projects above. Logitech, G HUB and LIGHTSYNC are trademarks
+of Logitech, and Asteroids is a trademark of Atari.

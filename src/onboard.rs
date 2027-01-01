@@ -5,6 +5,9 @@
 //! table of what its keys do, its lighting effects and a checksum. Only five keys, the
 //! effects and the checksum are changed; the rest stays as it was in the backup, which
 //! is made before the first write and never replaced.
+//!
+//! How profiles are stored and written was learned from libratbag, and compared with what
+//! a real G815 had in its memory.
 use crate::Result;
 use crate::actions::Action;
 use crate::config::Config;
