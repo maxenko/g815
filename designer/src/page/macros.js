@@ -80,6 +80,24 @@ function forEachUseOf(macroName, change) {
   }
 }
 
+// Whether an action is a macro: one by name, or steps written out in g815.toml.
+function isMacro(action) {
+  return !!action?.steps || macros.list.some(({name}) => name == action);
+}
+
+// Marks the side keys that have a macro on the picture, with the banks it is in. MR has
+// no light and so no place there. An open profile shows what it changes.
+function drawMacroMarks() {
+  const action = view == 'profile' && currentProfile() ? actionInProfile : usualAction;
+  for (const key of SIDE_KEYS) {
+    const mark = keycaps[key.toLowerCase()]?.querySelector('b');
+    if (!mark) continue;
+    const banks = BANKS.filter(bank => isMacro(action(bank, key)));
+    mark.textContent = banks.join(' ');
+    mark.title = banks.map(bank => `${bank}: ${describeAction(action(bank, key))}`).join('\n');
+  }
+}
+
 // Fills a grid with one row for each bank and one cell for each side key.
 function drawSideKeys(grid, makeCell) {
   const heading = text => element('span', {textContent: text});
@@ -121,7 +139,7 @@ function drawSteps(steps, chosen) {
   $('sleft').disabled = stepIndex == 0;
   $('sright').disabled = !chosen || stepIndex == steps.length - 1;
   const total = steps.reduce((sum, step) => sum + step.ms, 0);
-  $('total').textContent = chosen ? `${steps.length} steps, ${timeText(total)} in all` : '';
+  $('total').textContent = chosen ? `${steps.length} step${steps.length == 1 ? '' : 's'}, ${timeText(total)} in all` : '';
 }
 
 function stepButton(step, index) {
@@ -143,12 +161,13 @@ function macroSideKey(macro, bank, key) {
   const own = macros.keys[bank]?.[key];
   const isThis = !!macro && own == macro.name;
   const action = usualAction(bank, key);
-  const text = action ? shortDescription(action) : '–';
+  const hasMacro = isMacro(action);
+  const text = action ? (hasMacro ? '▶ ' : '') + shortDescription(action) : '–';
   const button = element('button', {
     textContent: text,
     title: text,
     disabled: !macro,
-    className: isThis ? 'mine' : own ? '' : 'plain',
+    className: isThis ? 'mine' : hasMacro ? 'macro' : 'plain',
     onclick: () => {
       finishRecording();
       if (!isUsable(macro)) return showError('Add a step to this macro first');

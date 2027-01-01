@@ -122,6 +122,11 @@ impl Timeline {
         })
     }
 
+    /// The color behind the painted keys of each frame.
+    pub fn bases(&self) -> impl Iterator<Item = Rgb> {
+        self.frames.iter().map(|f| f.base)
+    }
+
     /// The colors after playing for `elapsed`, and how long until they change.
     pub fn at(&self, leds: &[u8], elapsed: Duration) -> (BTreeMap<u8, Rgb>, Option<Duration>) {
         let count = self.frames.len();

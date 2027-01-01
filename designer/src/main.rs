@@ -3,18 +3,18 @@
 #![windows_subsystem = "windows"]
 mod themes;
 
-use g815::config::{MACRO_FILE, PROFILE_FILE, THEME_FILE};
-use g815::keyboard::update_time;
+use g815::config::{Config, MACRO_FILE, PROFILE_FILE, THEME_FILE};
+use g815::keyboard::{DESIGNER_ID, Keyboard};
 use g815::player::{Frame, Player};
 use g815::values::{Rgb, led};
-use g815::{actions, input, layout, programs, service};
+use g815::{actions, input, layout, onboard, programs, service};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tao::dpi::{LogicalSize, PhysicalSize};
 use tao::event::{Event, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
 use tao::window::{Icon, Theme, WindowBuilder};
 use themes::{SETTINGS_FILE, Skin, Themes, to_toml};
@@ -60,7 +60,7 @@ impl Preview {
                 Some(json!({"type": "builtin"}))
             }
             Frame::Colors(colors, next) => {
-                let busy = update_time(&self.shown, &colors);
+                let busy = g815::keyboard::update_time(&self.shown, &colors);
                 self.due = next.map(|n| now + n.max(busy));
                 let changed = colors != self.shown;
                 if changed {
@@ -95,6 +95,8 @@ struct App {
     /// The whole theme, while theme.toml may hold only a part of it, such as the one
     /// frame that is being edited. It has to be written back before leaving.
     whole_theme: Option<String>,
+    /// For results that take a while, which come back as if the page had sent them.
+    later: EventLoopProxy<String>,
 }
 
 impl App {
@@ -150,6 +152,28 @@ impl App {
             self.themes.apply(whole)?;
             self.whole_theme = None;
         }
+        Ok(())
+    }
+
+    /// Write to the keyboard's own memory. Takes a few seconds, so not on this thread.
+    fn store(&self, undo: bool) -> Result<(), String> {
+        let settings = self.folder.join(SETTINGS_FILE);
+        let plan = onboard::Plan::new(&Config::load(&settings)?);
+        let later = self.later.clone();
+        std::thread::spawn(move || {
+            let result = Keyboard::open(DESIGNER_ID).and_then(|mut kb| match undo {
+                true => onboard::undo(&mut kb, &settings),
+                false => onboard::save(&mut kb, &settings, &plan),
+            });
+            let text = match (&result, undo) {
+                (Err(e), _) => e.clone(),
+                (Ok(0), _) => "The keyboard already had exactly this.".into(),
+                (Ok(_), true) => "The keyboard has its original profiles back.".into(),
+                (Ok(_), false) => "Saved, and checked by reading it back.".into(),
+            };
+            let message = json!({"do": "stored", "text": text, "failed": result.is_err()});
+            let _ = later.send_event(message.to_string());
+        });
         Ok(())
     }
 
@@ -264,6 +288,20 @@ impl App {
                 self.themes.set_skin(self.skin)?;
                 vec![]
             }
+            // What "Save to keyboard" would store, for the user to read first.
+            Some("store preview") => {
+                let settings = self.folder.join(SETTINGS_FILE);
+                let plan = onboard::Plan::new(&Config::load(&settings)?);
+                let undo = onboard::has_backup(&settings);
+                vec![json!({"type": "store", "summary": plan.summary, "undo": undo})]
+            }
+            Some("store") => {
+                self.store(m["undo"] == true)?;
+                vec![]
+            }
+            Some("stored") => {
+                vec![json!({"type": "stored", "text": m["text"], "failed": m["failed"]})]
+            }
             Some("run") => {
                 let program = self.folder.join("g815d.exe");
                 let started = std::process::Command::new(&program).spawn();
@@ -284,6 +322,7 @@ fn page() -> String {
         include_str!("page/lights.js"),
         include_str!("page/macros.js"),
         include_str!("page/profiles.js"),
+        include_str!("page/storage.js"),
         include_str!("page/host.js"),
     ]
     .join("\n");
@@ -366,6 +405,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             updates: VecDeque::new(),
         },
         whole_theme: None,
+        later: events.create_proxy(),
     };
     let mut status = now;
     let mut look_again = now;

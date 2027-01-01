@@ -162,13 +162,27 @@ main {
   font-weight: 600;
   font-stretch: 80%;
 }
+/* The banks in which a side key has a macro */
+.key b {
+  position: absolute;
+  right: calc(var(--u) * .04);
+  bottom: calc(var(--u) * .04);
+  left: calc(var(--u) * .04);
+  background: var(--on);
+  border-top: 1.5px solid var(--black);
+  color: var(--black);
+  font: 700 calc(var(--u) * .17)/1.5 var(--data);
+  text-align: center;
+}
+.key b:empty { display: none; }
 .paint .key { cursor: crosshair; }
 .paint .key:hover i { outline: 2px solid #fff; }
 .key:focus-visible { outline: none; }
 .key.drop i, .key:focus-visible i { outline: 3px solid #fff; }
 /* On the Macros tab the board shows which keys a step holds */
 .press .key { cursor: pointer; }
-.press .key.off { opacity: .3; cursor: default; }
+.press .key.off { cursor: default; }
+.press .key.off i { opacity: .3; }
 .press .key:not(.down) i { background: #1f2124; border-color: #484b50; color: #b4b8bb; }
 
 #info {
@@ -182,6 +196,8 @@ main {
 }
 #rate { margin-left: auto; }
 #skin { height: 26px; background: var(--slab); border-color: var(--chalk); font: 12px var(--data); }
+#store { height: 26px; border-color: var(--chalk); font: 12px var(--data); }
+#store:hover { background: var(--chalk); color: var(--slab); }
 #run { background: var(--on); color: var(--black); }
 
 /* ---- Keys: paint colors */
@@ -252,6 +268,9 @@ main {
 .step small { font: 12px var(--data); }
 #grid button { height: 32px; padding: 0 4px; overflow: hidden; font-size: 12px; text-overflow: ellipsis; }
 #grid .plain { color: var(--dim); font-weight: 400; }
+/* Any side key with a macro has a bar; lime all over means the open one, or set here */
+.sidekeys .macro { border-left: 7px solid var(--on); font-weight: 600; }
+.sidekeys .set.macro { border-left-color: var(--black); }
 #grid .mine { background: var(--on); color: var(--black); }
 
 /* ---- Profiles */
@@ -288,7 +307,7 @@ main {
 #editing button { border-color: var(--black); }
 #editing button:hover { background: var(--black); color: var(--on); }
 
-#ask {
+#ask, #storage {
   width: 520px;
   max-width: calc(100vw - 40px);
   margin: auto;
@@ -297,8 +316,10 @@ main {
   border: 1.5px solid var(--ink);
   color: var(--ink);
 }
-#ask::backdrop { background: rgb(0 0 0 / .6); }
-#ask h2 { margin: 0 0 14px; font-size: 20px; font-stretch: 75%; }
+#ask::backdrop, #storage::backdrop { background: rgb(0 0 0 / .6); }
+#ask h2, #storage h2 { margin: 0 0 14px; font-size: 20px; font-stretch: 75%; }
+#slines { margin: 0 0 12px; padding-left: 18px; }
+#sresult { min-height: 1.35em; margin: 0 0 12px; font-weight: 600; }
 #avalue { flex: 1; }
 #arec.on { background: var(--on); color: var(--black); }
 

@@ -131,8 +131,7 @@ function profileSideKey(profile, version, bank, key) {
   const tables = (version || profile).keys;
   const action = tables[bank]?.[key];
   const macroNames = macros.list.filter(isUsable).map(macro => macro.name);
-  const isMacro = macroNames.includes(action);
-  const isOther = action != null && !isMacro;
+  const isOther = action != null && !macroNames.includes(action);
   const setAction = value => editMacrosOrProfiles(() => {
     const table = tables[bank] ??= {};
     if (value) table[key] = value;
@@ -144,13 +143,13 @@ function profileSideKey(profile, version, bank, key) {
   };
 
   const list = element('select', {
-    className: action ? 'set' : '',
+    className: (action ? 'set' : '') + (isMacro(actionInProfile(bank, key)) ? ' macro' : ''),
     title: `${bank} ${key}: ${action ? describeAction(action) : 'not set here'}`,
   },
   new Option(inheritedText(profile, version, bank, key), ''),
   ...(isOther ? [new Option(describeAction(action), CURRENT_ACTION)] : []),
   new Option(isOther ? 'Change shortcut…' : 'Shortcut…', NEW_SHORTCUT),
-  ...macroNames.map(name => new Option('Macro: ' + name, name)));
+  ...macroNames.map(name => new Option('▶ ' + name, name)));
   const current = isOther ? CURRENT_ACTION : action || '';
   list.value = current;
   list.dataset.key = `profile-${bank}-${key}`;
@@ -179,6 +178,15 @@ function profileSideKey(profile, version, bank, key) {
     }
   };
   return list;
+}
+
+// What a side key does while the open profile or version is on.
+function actionInProfile(bank, key) {
+  for (const owner of [currentVersion(), currentProfile()]) {
+    const action = owner?.keys[bank]?.[key] ?? owner?.keys.all?.[key];
+    if (action) return action;
+  }
+  return usualAction(bank, key);
 }
 
 // What a side key does when the open profile or version does not set it.

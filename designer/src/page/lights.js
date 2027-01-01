@@ -35,6 +35,7 @@ function draw() {
     else if (view == 'profile') drawProfileTab();
     else if (tab == 'timeline') drawFrames();
     else if (tab != 'still') drawMotion();
+    drawMacroMarks();
     updateTabStop();
   });
   updateEffectPreview();
@@ -154,6 +155,8 @@ function buildKeyboard() {
   for (const key of keys) {
     const cap = element('div', {className: key.press ? 'key' : 'key off'},
       element('i', {textContent: key.label}));
+    // Which banks have a macro on it, for the side keys.
+    if (SIDE_KEYS.includes(key.name.toUpperCase())) cap.append(element('b'));
     cap.dataset.name = key.name;
     cap.dataset.key = 'key-' + key.name;
     cap.setAttribute('aria-label', key.name.replace('_', ' '));

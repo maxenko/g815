@@ -60,7 +60,7 @@ addEventListener('keydown', event => {
     return;
   }
   // Text fields have an undo of their own, and the shortcut window covers the rest.
-  if (event.target.type == 'text' || $('ask').open) return;
+  if (event.target.type == 'text' || document.querySelector('dialog[open]')) return;
   if (key == 'z' && !event.shiftKey) undo();
   else if (key == 'y' || key == 'z') redo();
   else return;
@@ -237,8 +237,18 @@ const MESSAGES = {
     putShortcutOnKey(value);
   },
 
+  // ---- Save to keyboard
+
+  store({summary, undo}) {
+    openStorageDialog(summary, undo);
+  },
+  stored({text, failed}) {
+    showStored(text, failed);
+  },
+
   error({text}) {
-    if (shortcutTarget) showShortcutHint(text);
+    if ($('storage').open) showStored(text, true);
+    else if (shortcutTarget) showShortcutHint(text);
     else showError(text);
   },
 };

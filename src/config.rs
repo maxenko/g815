@@ -138,6 +138,12 @@ impl Config {
         })
     }
 
+    /// What a side key does when no profile is on.
+    pub fn usual_action(&self, bank: u8, name: &str) -> Option<&Action> {
+        let set = |bank| self.actions.get(&(bank, name.to_string()));
+        set(bank).or_else(|| set(0))
+    }
+
     /// What a side key does. A profile goes before the usual keys, and in each of
     /// them the bank itself goes before what is set for every bank.
     pub fn action(&self, bank: u8, name: &str) -> Option<&Action> {

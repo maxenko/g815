@@ -1,7 +1,7 @@
 //! Console companion to g815d.
 use g815::config::Config;
 use g815::keyboard::{CONSOLE_ID, Keyboard};
-use g815::{Result, service};
+use g815::{Result, onboard, service};
 use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
 use windows_sys::core::BOOL;
 
@@ -9,6 +9,9 @@ const USAGE: &str = "g815 status            show what the keyboard is doing
 g815 brightness 0-100  set the keyboard's own brightness
 g815 test              run here, printing side-key actions without doing them
 g815 check             look for mistakes in the settings files
+g815 save preview      show what would be stored in the keyboard itself
+g815 save              store it, for when g815d is not running
+g815 save undo         put back what the keyboard had before the first save
 g815 stop              stop g815d (or a test) and hand control back
 g815 restore           hand control back after a crash";
 
@@ -62,6 +65,20 @@ fn run(args: &[&str]) -> Result<()> {
                 return Err(problems.join("\nError: "));
             }
             println!("All settings are fine");
+        }
+        ["save", rest @ ..] => {
+            let path = service::config_path();
+            let plan = onboard::Plan::new(&Config::load(&path)?);
+            let changed = match rest {
+                ["preview"] => {
+                    println!("{}", plan.summary.join("\n"));
+                    return Ok(());
+                }
+                [] => onboard::save(&mut Keyboard::open(CONSOLE_ID)?, &path, &plan)?,
+                ["undo"] => onboard::undo(&mut Keyboard::open(CONSOLE_ID)?, &path)?,
+                _ => return Err("use: g815 save, g815 save preview or g815 save undo".into()),
+            };
+            println!("Done and checked. {changed} of 3 stored profiles changed");
         }
         ["test"] => {
             // Ctrl+C hands control back first, as `g815 stop` does.

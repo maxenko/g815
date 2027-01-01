@@ -1,5 +1,6 @@
-//! G815 features. Nothing here writes onboard profiles or firmware: apart from
-//! brightness, which the keyboard may remember, every change is in its RAM.
+//! G815 features. Every change is in the keyboard's RAM and gone once it is unplugged,
+//! except for its brightness, which it may remember, and [`Keyboard::write_block`], which
+//! only "Save to keyboard" uses. Nothing here touches the firmware.
 //!
 //! The keyboard speaks Logitech's HID++ 2.0. It has numbered features, such as 0x8081
 //! for the color of each key, and each feature has numbered functions. A call names
@@ -8,13 +9,15 @@
 use crate::Result;
 use crate::hid::{Hid, Report};
 use crate::look::{Animation, Kind};
+use crate::onboard::{BLOCK, Block};
 use crate::values::Rgb;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::Duration;
 
-/// Who is calling, so the two programs never take each other's replies.
+/// Who is calling, so the programs never take each other's replies.
 pub const SERVICE_ID: u8 = 0x0B;
 pub const CONSOLE_ID: u8 = 0x0C;
+pub const DESIGNER_ID: u8 = 0x0D;
 /// Who is in charge: the profiles stored in the keyboard, or this PC.
 const ONBOARD: u8 = 1;
 const HOST: u8 = 2;
@@ -95,6 +98,46 @@ fn zone_effects(a: &Animation) -> [(u8, u8, [u8; 10]); 2] {
         Kind::Ripple => ((5, [r, g, b, 0, hi, lo, 0, 0, 0, 0]), (FIXED_COLOR, fixed)),
     };
     [(KEYS_ZONE, keys.0, keys.1), (LOGO_ZONE, logo.0, logo.1)]
+}
+
+/// The logo's effect and then that of the keys, as a stored profile has them: a number
+/// that means the same for both, and the settings [`zone_effects`] gives.
+pub type StoredEffects = [u8; 22];
+
+/// Lighting that can be stored in the keyboard.
+pub enum Stored {
+    /// One color for everything.
+    Color(Rgb),
+    Effect(Animation),
+}
+
+pub fn stored_effects(lights: &Stored) -> StoredEffects {
+    // Effects by number. The numbers used above differ between the zones; these do not.
+    const KEYS: [u8; 6] = [0, 1, 0x0A, 3, 4, 0x0B];
+    const LOGO: [u8; 4] = [0, 1, 3, 0x0A];
+    let mut stored = [0; 22];
+    let (logo, keys) = stored.split_at_mut(11);
+    match lights {
+        Stored::Color([r, g, b]) => {
+            logo[..5].copy_from_slice(&[1, *r, *g, *b, 2]);
+            keys.copy_from_slice(logo);
+        }
+        Stored::Effect(animation) => {
+            for (zone, effect, settings) in zone_effects(animation) {
+                let (part, number) = match zone {
+                    LOGO_ZONE => (&mut *logo, LOGO[usize::from(effect)]),
+                    _ => (&mut *keys, KEYS[usize::from(effect)]),
+                };
+                part[0] = number;
+                part[1..].copy_from_slice(&settings);
+            }
+            if animation.kind == Kind::Wave {
+                // As the factory stores it. What these mean is not known.
+                (keys[1], keys[6]) = (0xFF, 0xFF);
+            }
+        }
+    }
+    stored
 }
 
 pub struct Keyboard {
@@ -202,6 +245,38 @@ impl Keyboard {
             }
         }
         result
+    }
+
+    /// Whether its memory is laid out the way `onboard` expects: 3 profiles of format 4
+    /// for 8 keys, in 16 blocks of 256 bytes.
+    pub fn check_memory(&mut self) -> Result<()> {
+        let about = self.hid.call(self.profiles, 0, &[])?;
+        match about[..9] {
+            [1, 4, _, 3, _, 8, 16, 1, 0] => Ok(()),
+            _ => Err("this keyboard stores its profiles in an unknown way".into()),
+        }
+    }
+
+    /// Read a block of its memory.
+    pub fn read_block(&mut self, number: u16) -> Result<Block> {
+        let mut block = [0; BLOCK];
+        for (i, part) in block.chunks_mut(16).enumerate() {
+            let ([n1, n2], [at1, at2]) = (number.to_be_bytes(), (i as u16 * 16).to_be_bytes());
+            let reply = self.hid.call(self.profiles, 5, &[n1, n2, at1, at2])?;
+            part.copy_from_slice(&reply[..16]);
+        }
+        Ok(block)
+    }
+
+    /// Replace a block of its memory. This stays after it is unplugged.
+    pub fn write_block(&mut self, number: u16, block: &Block) -> Result<()> {
+        let ([n1, n2], [size1, size2]) = (number.to_be_bytes(), (BLOCK as u16).to_be_bytes());
+        self.hid
+            .call(self.profiles, 6, &[n1, n2, 0, 0, size1, size2])?;
+        for part in block.chunks(16) {
+            self.hid.call(self.profiles, 7, part)?;
+        }
+        self.hid.call(self.profiles, 8, &[]).map(drop)
     }
 
     /// Light M1, M2 or M3.

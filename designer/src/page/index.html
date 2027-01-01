@@ -48,6 +48,21 @@
   </form>
 </dialog>
 
+<dialog id="storage">
+  <h2>Save to keyboard</h2>
+  <p class="hint">This goes into the keyboard's own memory, for the sign-in screen, other computers,
+    or when g815d is not running. That memory is small, so it gets a simple version:</p>
+  <ul id="slines"></ul>
+  <p class="hint">What the keyboard has now is backed up before the first save. Painted keys, animations, text
+    and macros need g815d. Nothing changes while that is running.</p>
+  <p id="sresult" role="status"></p>
+  <div class="row">
+    <button id="ssave">Save to keyboard</button>
+    <button id="sundo">Put the original back</button>
+    <button id="scancel">Cancel</button>
+  </div>
+</dialog>
+
 <!-- Shown while a profile's theme is open in the usual tabs -->
 <div id="editing" hidden>
   <span></span>
@@ -64,6 +79,7 @@
     <span id="count"></span>
     <button id="run" hidden>Start the keyboard program</button>
     <span id="rate"></span>
+    <button id="store" title="For the sign-in screen, other computers, or when g815d is not running">Save to keyboard…</button>
     <select id="skin" aria-label="Window colors">
       <option value="grey">Grey</option>
       <option value="charcoal">Charcoal</option>

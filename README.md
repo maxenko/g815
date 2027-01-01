@@ -98,6 +98,18 @@ ready to add.
 Windows tells `g815d` when another window comes to the front, and the program's name
 comes from the system's process list. No program is opened, read or changed.
 
+### Save to keyboard
+
+The G815 has 4 KB of memory of its own, which it uses whenever `g815d` is not running:
+at the sign-in screen, say, or on another computer. **Save to keyboard** in the designer
+stores a simple version of your usual theme and side keys there: one color or one of the
+keyboard's own effects, and the G1 to G5 shortcuts of each bank. It shows what will be
+stored first. Painted keys, animations, text and macros need `g815d`.
+
+Before the first save, all of that memory is copied to `keyboard-backup.bin` beside the
+settings. Every write is read back and checked, and **Put the original back** undoes it.
+This memory wears out after many writes, so it is meant for now and then.
+
 ### Editing the files
 
 Settings, themes, macros and profiles are plain TOML files. An open designer shows
@@ -133,8 +145,8 @@ MR = "playpause"
 
 F13-F24 also work, and make good hotkeys because almost no keyboard has them.
 
-`g815.exe`, in the same folder, has `status`, `brightness`, `test`, `stop` and
-`restore`. If nothing lights up, try `g815 brightness 100`.
+`g815.exe`, in the same folder, has `status`, `brightness`, `check`, `save`, `test`,
+`stop` and `restore`. If nothing lights up, try `g815 brightness 100`.
 
 ## If something else changes the colors
 
@@ -152,9 +164,9 @@ replace that driver with Windows' standard one:
 
 ## Is it safe?
 
-The program sends no command that writes onboard profiles or firmware. Apart from
-brightness, which the keyboard may remember, unplugging the keyboard undoes every
-change. It reads the keyboard's vendor channel, which reports the side keys, not what
+The program never touches the firmware, and writes to the keyboard's memory only when
+you use **Save to keyboard**. Apart from that and brightness, which the keyboard may
+remember, unplugging the keyboard undoes every change. It reads the keyboard's vendor channel, which reports the side keys, not what
 you type. The one exception is the zombie chase: while that is playing, `g815d` also
 sees which keys are pressed, on any keyboard, and it neither stores nor logs them.
 g815 makes no network connections of its own, and the designer's page is built in and
@@ -184,8 +196,8 @@ flowchart LR
   stored in the keyboard, then sleeps until a side key, a changed file, the next
   frame of an animation or another window in front wakes it. When it stops, it hands
   control back.
-- **G815 Designer** never talks to the keyboard. It edits the files, and `g815d`
-  notices. Its preview uses the same code, at the same pace, so it shows what the
+- **G815 Designer** edits the files, and `g815d` notices. It only talks to the keyboard
+  itself for **Save to keyboard**. Its preview uses the same code, at the same pace, so it shows what the
   keyboard will.
 - **`g815`** checks the files, shows what the keyboard is doing, sets its brightness
   and stops `g815d`.
@@ -204,6 +216,7 @@ does. Modules only use those below them in this table.
 | `session` | Turns side-key presses into taps, holds and banks |
 | `config`, `profiles` | Read the settings files |
 | `player` | Decides which colors to show now |
+| `onboard` | Save to keyboard: what the G815 does by itself |
 | `keyboard`, `hid` | What the G815 understands; the USB channel to it |
 | `look` | Reads a theme |
 | `timeline`, `modes/` | Frame-by-frame animation; the light shows, one file each |

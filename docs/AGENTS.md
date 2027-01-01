@@ -17,7 +17,9 @@ mistake in a saved theme only costs the profiles that use it: they show the usua
 
 Files that do not exist yet can be created. The designer rewrites `theme.toml`,
 `macros.toml` and `profiles.toml` when something is changed in it, so comments in
-those three do not last. `designer.txt`, `webview` and `g815.log` are not settings.
+those three do not last. `designer.txt`, `webview` and `g815.log` are not settings, and
+`keyboard-backup.bin` must be kept: it is the only copy of what the keyboard came with.
+`g815.exe save` writes to the keyboard's own memory, so only run it if the user asks.
 
 ## Side keys: g815.toml
 

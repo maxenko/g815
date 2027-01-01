@@ -9,6 +9,7 @@ pub mod layout;
 pub mod look;
 pub mod macros;
 pub mod modes;
+pub mod onboard;
 pub mod player;
 pub mod presses;
 pub mod profiles;

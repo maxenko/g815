@@ -3,7 +3,7 @@
 use crate::Result;
 use crate::modes::Mode;
 use crate::timeline::Timeline;
-use crate::values::{Rgb, bank_number, key_colors, number, rgb, table};
+use crate::values::{BLACK, Rgb, bank_number, key_colors, number, rgb, table};
 use std::collections::{BTreeMap, HashMap};
 use toml::{Table, Value};
 
@@ -131,6 +131,24 @@ impl Look {
                 .1,
             intensity: percent.clamp(1, 100) as u8,
         })
+    }
+
+    /// The color there is most of, if it has to be a single one and not black.
+    pub fn main_color(&self) -> Rgb {
+        let frames = self.timeline.iter().flat_map(Timeline::bases);
+        let candidates: Vec<Rgb> = match &self.timeline {
+            Some(_) => frames.collect(),
+            None => [self.base].into_iter().collect(),
+        };
+        if let Some(color) = candidates.into_iter().find(|c| *c != BLACK) {
+            return color;
+        }
+        let mut counts: BTreeMap<Rgb, usize> = BTreeMap::new();
+        for color in self.key_colors.values().filter(|c| **c != BLACK) {
+            *counts.entry(*color).or_default() += 1;
+        }
+        let most = counts.into_iter().max_by_key(|(_, count)| *count);
+        most.map_or(BLACK, |(color, _)| color)
     }
 
     /// The colors of these lights while a bank is selected.
