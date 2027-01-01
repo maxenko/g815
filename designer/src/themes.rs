@@ -1,9 +1,10 @@
 //! Theme files: the designer's JSON on one side, TOML on disk on the other.
 use g815::config::{Config, MACRO_FILE, PROFILE_FILE, THEME_FILE, THEME_FOLDER};
 use g815::look::Look;
+use g815::saved::{self, write};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 type Result<T> = std::result::Result<T, String>;
@@ -90,14 +91,6 @@ fn check_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Replace a file in one go, so g815d never reads half of it.
-fn write(path: &Path, text: &str) -> Result<()> {
-    let temporary = path.with_extension("tmp");
-    std::fs::write(&temporary, text)
-        .and_then(|()| std::fs::rename(&temporary, path))
-        .map_err(|e| format!("{}: {e}", path.display()))
-}
-
 impl Themes {
     pub fn new(folder: PathBuf) -> Self {
         let mut themes = Self {
@@ -178,7 +171,7 @@ impl Themes {
 
     fn file(&self, name: &str) -> Result<PathBuf> {
         check_name(name)?;
-        Ok(self.folder.join(THEME_FOLDER).join(format!("{name}.toml")))
+        Ok(saved::file(&self.folder, name))
     }
 
     /// The window colors chosen last time.
@@ -206,6 +199,20 @@ impl Themes {
             Some(toml::Value::Table(t)) => to_json(&t).map(Some),
             _ => Ok(None),
         }
+    }
+
+    /// The saved theme that is the current one, if any. It counts as opened, so that
+    /// [`Self::save`] notices later changes to it.
+    pub fn open_current(&mut self) -> Option<String> {
+        let (_, look) = to_toml(&self.current().ok()??).ok()?;
+        let name = saved::name_of(&self.folder, &look)?;
+        self.open(&name).ok()?;
+        Some(name)
+    }
+
+    /// Keep a theme as "Unsaved", unless it is saved already.
+    pub fn keep(&self, text: &str) -> Result<()> {
+        saved::keep(&self.folder, text)
     }
 
     /// Send a theme to the keyboard by way of g815d.
@@ -263,17 +270,8 @@ impl Themes {
     }
 
     pub fn list(&self) -> Vec<String> {
-        let files = std::fs::read_dir(self.folder.join(THEME_FOLDER));
-        let mut names: Vec<String> = files
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|f| f.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
-            .filter_map(|p| Some(p.file_stem()?.to_str()?.to_owned()))
-            .filter(|n| check_name(n).is_ok())
-            .collect();
-        names.sort_by_key(|n| n.to_lowercase());
+        let mut names = saved::names(&self.folder);
+        names.retain(|name| check_name(name).is_ok());
         names
     }
 

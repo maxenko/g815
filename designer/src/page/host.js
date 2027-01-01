@@ -30,6 +30,13 @@ $('delete').onclick = () => {
   }
 };
 
+// Shows which saved theme is open, if any, so Save never goes to another one.
+function showThemeName(name) {
+  $('themes').value = name || '';
+  $('name').value = name || '';
+  $('delete').disabled = !name;
+}
+
 // ---- Controls for the whole window
 
 $('undo').onclick = undo;
@@ -85,6 +92,7 @@ const MESSAGES = {
     $('hit').append(new Option('nothing', ''), ...pressable.map(key => new Option(label(key), key.name)));
     $('hit').value = 'u';
     openTheme(message.look);
+    showThemeName(message.name);
     themeOnDisk = comparable(message.look);
     makeBaseline('theme');
     draw();
@@ -122,7 +130,7 @@ const MESSAGES = {
   // ---- Files that were read, at the start or because something else changed them
 
   // The usual theme.
-  theme({look}) {
+  theme({look, name}) {
     // A change to g815.toml sends this too, even if the theme is as it was. Reading it again
     // would lose what is not on disk: the other frames while one is edited, for example.
     if (comparable(look) == themeOnDisk) return;
@@ -131,6 +139,7 @@ const MESSAGES = {
       replaceWaitingTheme(look);
     } else {
       openTheme(look);
+      showThemeName(name);
       restartPreview = true;
       writeTheme = false;     // what was waiting to be written is replaced
       makeBaseline('theme');
@@ -189,8 +198,7 @@ const MESSAGES = {
     leaveOtherTab();
     openTheme(look);
     restartPreview = true;
-    $('name').value = name;
-    $('delete').disabled = false;
+    showThemeName(name);
     draw();
     show();
     settle();
@@ -203,9 +211,7 @@ const MESSAGES = {
     } else if (quiet) {
       refreshProfileTheme();
     } else {
-      $('themes').value = name;
-      $('name').value = name;
-      $('delete').disabled = false;
+      showThemeName(name);
     }
   },
 

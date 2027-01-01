@@ -22,6 +22,7 @@ $out = "dist\$name"
 if (Test-Path $out) { Remove-Item -Recurse $out }
 New-Item -ItemType Directory $out, $out\docs | Out-Null
 Copy-Item target\release\g815.exe, target\release\g815d.exe, target\release\g815-designer.exe, g815.toml, install.ps1, switch-driver.ps1, README.md, docs\AGENTS.md, LICENSE $out
+Copy-Item themes $out\themes -Recurse
 Copy-Item docs\images $out\docs\images -Recurse # for the README
 
 $used = cargo tree --workspace --prefix none --edges normal --locked --target x86_64-pc-windows-msvc --format '{p}' |

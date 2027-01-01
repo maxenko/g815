@@ -194,12 +194,12 @@ mod tests {
         assert!(s.tick(t + Duration::from_millis(349)).is_empty());
         assert_eq!(
             s.keys(Source::Mr, 0, t),
-            [Effect::Perform(Action::Chord(vec![0xB3]))]
+            [Effect::Perform(Action::Steps(vec![Step::NextTheme]))]
         );
         s.keys(Source::Mr, 1, t);
         assert_eq!(
             s.tick(t + Duration::from_millis(350)),
-            [Effect::Perform(Action::Chord(vec![0xAD]))]
+            [Effect::Perform(Action::Steps(vec![Step::PreviousTheme]))]
         );
         assert!(s.keys(Source::Mr, 0, t).is_empty());
     }

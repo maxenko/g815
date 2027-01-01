@@ -19,6 +19,7 @@ brightness = 100      # 0-100
 #   G1 = { text = "hello" }              type text
 #   G1 = { open = "https://..." }        open a link, file or folder
 #   G1 = { run = ["notepad.exe"] }       start a program
+#   G1 = { theme = "next" }              next saved theme, or "previous"
 #   G1 = ["ctrl+c", { wait = 100 }, { text = "x" }]   a sequence
 #   G1 = { repeat = "held", steps = [{ keys = "a", ms = 17 }, { ms = 17 }] }   exact timing
 #   G1_hold = ...                        a second action, when held for hold_ms
@@ -30,8 +31,8 @@ brightness = 100      # 0-100
 hold_ms = 350
 
 [keys.all]
-MR = "playpause"
-MR_hold = "mute"
+MR = { theme = "next" }
+MR_hold = { theme = "previous" }
 
 [keys.M1]
 G1 = "f13"

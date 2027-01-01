@@ -48,6 +48,7 @@ function saveMacros() {
 function describeAction(action) {
   if (typeof action == 'string') return action;
   if (action?.text != null) return `types “${action.text}”`;
+  if (action?.theme) return `${action.theme} theme`;
   if (action?.open) return `opens ${action.open}`;
   if (action?.run) return `runs ${action.run[0]}`;
   return 'several steps';
@@ -56,6 +57,7 @@ function describeAction(action) {
 // The same for a small cell, where anything but a name is only its kind: text, open or run.
 function shortDescription(action) {
   if (typeof action == 'string') return action;
+  if (action?.theme) return describeAction(action);
   const first = Array.isArray(action) ? action[0] : action;
   return typeof first == 'object' ? Object.keys(first)[0] || 'steps' : 'steps';
 }

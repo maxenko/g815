@@ -65,6 +65,12 @@ in `%LOCALAPPDATA%\g815\themes`, and the active one is `theme.toml` beside
 `g815.toml`, where it replaces `[lights]`. The designer uses the WebView2 runtime
 that comes with Windows 11.
 
+### Flipping through themes
+
+Tap MR for your next saved theme, and hold it for the previous one. They come in
+alphabetical order, and a few are there to start with. A theme you have not saved is kept
+as *Unsaved* first. Any side key can do this.
+
 ### Macros
 
 Each step is a set of keys and how long they are down. Keys that two steps share
@@ -140,12 +146,13 @@ G4 = { run = ["notepad.exe"] }
 G5 = ["ctrl+a", { wait = 50 }, "ctrl+c"]
 
 [keys.all]                      # used where a bank has no entry
-MR = "playpause"
+MR = { theme = "next" }
+MR_hold = { theme = "previous" } # when held down
 ```
 
 F13-F24 also work, and make good hotkeys because almost no keyboard has them.
 
-`g815.exe`, in the same folder, has `status`, `brightness`, `check`, `save`, `test`,
+`g815.exe`, in the same folder, has `status`, `brightness`, `check`, `theme`, `save`, `test`,
 `stop` and `restore`. If nothing lights up, try `g815 brightness 100`.
 
 ## If something else changes the colors
@@ -221,6 +228,7 @@ does. Modules only use those below them in this table.
 | `look` | Reads a theme |
 | `timeline`, `modes/` | Frame-by-frame animation; the light shows, one file each |
 | `actions`, `macros`, `input` | What side keys do; timed sequences; sending keys to Windows |
+| `saved` | The saved themes, and flipping through them |
 | `programs`, `presses` | Which program is in front; key presses, for the zombie chase |
 | `board`, `layout`, `values`, `random` | Where the keys are and which touch; colors, names and numbers; chance |
 

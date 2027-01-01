@@ -1,7 +1,8 @@
 //! Console companion to g815d.
 use g815::config::Config;
 use g815::keyboard::{CONSOLE_ID, Keyboard};
-use g815::{Result, onboard, service};
+use g815::{Result, onboard, saved, service};
+use std::path::Path;
 use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
 use windows_sys::core::BOOL;
 
@@ -9,6 +10,7 @@ const USAGE: &str = "g815 status            show what the keyboard is doing
 g815 brightness 0-100  set the keyboard's own brightness
 g815 test              run here, printing side-key actions without doing them
 g815 check             look for mistakes in the settings files
+g815 theme next        go to the next saved theme, or: previous
 g815 save preview      show what would be stored in the keyboard itself
 g815 save              store it, for when g815d is not running
 g815 save undo         put back what the keyboard had before the first save
@@ -65,6 +67,14 @@ fn run(args: &[&str]) -> Result<()> {
                 return Err(problems.join("\nError: "));
             }
             println!("All settings are fine");
+        }
+        ["theme", way @ ("next" | "previous")] => {
+            let path = service::config_path();
+            let folder = path.parent().unwrap_or(Path::new(""));
+            saved::flip(folder, *way == "next")?;
+            let look = &Config::load(&path)?.base;
+            let name = saved::name_of(folder, look);
+            println!("{}", name.unwrap_or("There are no saved themes".into()));
         }
         ["save", rest @ ..] => {
             let path = service::config_path();

@@ -105,7 +105,7 @@ impl App {
     }
 
     /// What a file holds, for the page; a mistake in it becomes an error there.
-    fn message(&self, file: &str) -> Value {
+    fn message(&mut self, file: &str) -> Value {
         let message = match file {
             MACRO_FILE => self
                 .themes
@@ -115,10 +115,10 @@ impl App {
                 .themes
                 .profiles()
                 .map(|data| json!({"type": "profiles", "data": data})),
-            _ => self
-                .themes
-                .current()
-                .map(|look| json!({"type": "theme", "look": look})),
+            _ => self.themes.current().map(|look| {
+                let name = self.themes.open_current();
+                json!({"type": "theme", "look": look, "name": name})
+            }),
         };
         message.unwrap_or_else(|text| json!({"type": "error", "text": text}))
     }
@@ -127,10 +127,15 @@ impl App {
     fn sync(&mut self) -> Vec<Value> {
         let changes = self.themes.changes();
         let mut replies = Vec::new();
+        let changed = |file| changes.files.contains(&file);
+        // A side key may have gone to another theme while this one was being edited.
+        let replaced = self.whole_theme.take_if(|_| changed(THEME_FILE));
+        if let Some(Err(text)) = replaced.map(|whole| self.themes.keep(&whole)) {
+            replies.push(json!({"type": "error", "text": text}));
+        }
         if changes.saved_themes {
             replies.push(self.list());
         }
-        let changed = |file| changes.files.contains(&file);
         let settings = changed(SETTINGS_FILE);
         // The theme in the settings counts only while there is no theme file.
         if changed(THEME_FILE) || settings && !self.themes.has_theme() {
@@ -191,8 +196,9 @@ impl App {
                     Ok(look) => (look, None),
                     Err(text) => (None, Some(json!({"type": "error", "text": text}))),
                 };
-                let start =
-                    json!({"type": "start", "keys": keys, "look": look, "skin": self.skin.name()});
+                let open = self.themes.open_current();
+                let start = json!({"type": "start", "keys": keys, "look": look, "name": open,
+                    "skin": self.skin.name()});
                 let mut replies = vec![self.list(), start];
                 replies.extend([PROFILE_FILE, MACRO_FILE].map(|f| self.message(f)));
                 replies.extend(problem);

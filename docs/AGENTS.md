@@ -35,8 +35,8 @@ color = "e5ff00"
 hold_ms = 350                         # how long a press must last for a _hold action
 
 [keys.all]
-MR = "playpause"
-MR_hold = "mute"                      # a second action, when held
+MR = { theme = "next" }               # go to the next saved theme
+MR_hold = { theme = "previous" }      # a second action, when held
 
 [keys.M1]
 G1 = "ctrl+shift+t"                   # keys, down for as long as G1 is
@@ -45,6 +45,10 @@ G3 = { open = "https://example.com" } # a link, file or folder
 G4 = { run = ["notepad.exe"] }        # a program and its arguments
 G5 = ["ctrl+c", { wait = 100 }, { text = "x" }]   # one after another
 ```
+
+`{ theme = "next" }` and `{ theme = "previous" }` copy a file from `themes` over
+`theme.toml`, in alphabetical order. A theme that is not in `themes` yet is first kept
+there as `Unsaved`, replacing the last one kept that way.
 
 ## Themes: theme.toml and themes/
 

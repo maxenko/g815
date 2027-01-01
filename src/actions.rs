@@ -5,8 +5,9 @@
 use crate::input::{self, parse_chord};
 use crate::macros::Macro;
 use crate::values::{bank_number, table};
-use crate::{Result, wide};
+use crate::{Result, saved, wide};
 use std::collections::HashMap;
+use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,6 +25,9 @@ pub enum Step {
     Run(Vec<String>),
     /// Milliseconds.
     Wait(u64),
+    /// Go to the next saved theme, or the previous one.
+    NextTheme,
+    PreviousTheme,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -42,18 +46,20 @@ impl From<Arc<Macro>> for Action {
 }
 
 impl Action {
-    /// Carry out the whole action, on its own thread so waits block nothing.
-    pub fn perform(self) {
+    /// Carry out the whole action, on its own thread so waits block nothing. `folder` is
+    /// where the settings are.
+    pub fn perform(self, folder: &Path) {
         let steps = match self {
             Action::Chord(keys) => vec![Step::Keys(keys)],
             Action::Steps(steps) => steps,
             Action::Macro(_) => return,
         };
-        std::thread::spawn(move || steps.into_iter().for_each(perform));
+        let folder = folder.to_path_buf();
+        std::thread::spawn(move || steps.into_iter().for_each(|step| perform(step, &folder)));
     }
 }
 
-fn perform(step: Step) {
+fn perform(step: Step, folder: &Path) {
     match step {
         Step::Keys(keys) => {
             input::down(&keys);
@@ -61,6 +67,9 @@ fn perform(step: Step) {
         }
         Step::Text(text) => input::type_text(&text),
         Step::Wait(ms) => std::thread::sleep(Duration::from_millis(ms)),
+        // Fails only if the current theme cannot be read, which is in the log by then.
+        Step::NextTheme => drop(saved::flip(folder, true)),
+        Step::PreviousTheme => drop(saved::flip(folder, false)),
         Step::Run(command) => {
             let _ = std::process::Command::new(&command[0])
                 .args(&command[1..])
@@ -99,6 +108,8 @@ fn step(value: &Value) -> Result<Step> {
     let (kind, v) = table.iter().next().unwrap();
     match (kind.as_str(), v) {
         ("text", Value::String(s)) => Ok(Step::Text(s.clone())),
+        ("theme", Value::String(s)) if s == "next" => Ok(Step::NextTheme),
+        ("theme", Value::String(s)) if s == "previous" => Ok(Step::PreviousTheme),
         ("open", Value::String(s)) => Ok(Step::Open(s.clone())),
         ("wait", Value::Integer(ms)) => u64::try_from(*ms).map(Step::Wait).map_err(|_| bad()),
         ("run", Value::Array(args)) if !args.is_empty() => args

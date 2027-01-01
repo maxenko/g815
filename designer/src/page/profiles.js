@@ -346,22 +346,28 @@ function openShortcutDialog(target, action) {
   shortcutTarget = {...target, profileName: profile.name, versionName: version?.name};
   const owner = profile.name + (version ? ' / ' + version.name : '');
   $('ask').querySelector('h2').textContent = `${owner}: ${bank} ${key}`;
-  const kind = action?.text != null ? 'text' : action?.open ? 'open' : 'keys';
+  const kind = action?.theme || (action?.text != null ? 'text' : action?.open ? 'open' : 'keys');
   $('akind').value = kind;
   $('avalue').value = typeof action == 'string' ? action : action?.[kind] ?? '';
   explainShortcutKind();
   $('ask').showModal();
-  $('avalue').focus();
+  $(action?.theme ? 'akind' : 'avalue').focus();
 }
+
+// These need nothing typed.
+const isThemeKind = kind => kind == 'next' || kind == 'previous';
 
 function explainShortcutKind() {
   const kind = $('akind').value;
   $('arec').hidden = kind != 'keys';
+  $('avalue').hidden = isThemeKind(kind);
   listenForShortcut(false);
   showShortcutHint({
     keys: 'Press Record and then the keys, or type them: ctrl+shift+t, f5, win+e, playpause, volumeup.',
     text: 'Typed out as it is, in any program.',
     open: 'A web address, or the path of a file, folder or program.',
+    next: 'Goes through your saved themes in alphabetical order.',
+    previous: 'Goes back through your saved themes.',
   }[kind]);
 }
 
@@ -377,6 +383,7 @@ function listenForShortcut(on) {
 // The program checks the shortcut first and answers with an `action` message.
 function checkShortcut() {
   const kind = $('akind').value;
+  if (isThemeKind(kind)) return post({do: 'action', value: {theme: kind}});
   const typed = $('avalue').value;
   const value = kind == 'text' ? typed : typed.trim();
   if (!value) {

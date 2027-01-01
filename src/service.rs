@@ -460,7 +460,9 @@ impl<L: FnMut(&str)> Service<L> {
                     if !input::desktop_is_open() => {}
                 Effect::Down(keys) => input::down(&keys),
                 Effect::Up(keys) => input::up(&keys),
-                Effect::Perform(action) => action.perform(),
+                Effect::Perform(action) => {
+                    action.perform(self.path.parent().unwrap_or(Path::new("")));
+                }
                 Effect::Play(key, played) => {
                     let running = self.runners.get(&key).filter(|r| r.is_running());
                     if running.is_none_or(|r| r.played != played) {

@@ -36,6 +36,7 @@ $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 $link.TargetPath = "$dir\g815-designer.exe"
 $link.Save()
 if (-not (Test-Path "$dir\g815.toml")) { Copy-Item "$PSScriptRoot\g815.toml" $dir }
+if (-not (Test-Path "$dir\themes")) { Copy-Item "$PSScriptRoot\themes" $dir -Recurse } # some to start with
 Set-ItemProperty $run -Name g815 -Value "`"$dir\g815d.exe`""
 Start-Process "$dir\g815d.exe"
 Start-Sleep 2
