@@ -65,7 +65,7 @@ replace that driver with Windows' standard one:
 - It asks for administrator rights, and the keyboard drops out for a few seconds.
   Windows may need a restart.
 - It backs the driver up to `driver-backup` first. Keep that folder:
-  `switch-driver.ps1 -Restore` needs it.
+  `switch-driver.ps1 -Restore` needs it. **Restoring has not been tested yet.**
 - It removes the driver for **every** Logitech device on the PC, so Dynamic
   Lighting stops working on those too.
 - Windows Update may install the driver again.

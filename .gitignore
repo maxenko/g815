@@ -6,3 +6,4 @@
 # Early Python version, kept locally.
 /prototype
 __pycache__
+/.idea
