@@ -1,7 +1,7 @@
 //! Random colors. Every key, or the whole keyboard as one, fades out and back in
 //! with a new color in its own time.
 use crate::random::Random;
-use crate::values::{BLACK, Rgb, mix};
+use crate::values::{BLACK, Rgb, ease, mix};
 use std::time::Duration;
 
 /// Holds a color, fades out, and fades back in with the next one.
@@ -27,8 +27,8 @@ impl Fader {
         }
         let along = ((time - self.fade) / length).max(0.0);
         let level = (1.0 - 2.0 * along).abs();
-        // Eased at both ends, then squared: eyes see half the light as most of it.
-        let level = (level * level * (3.0 - 2.0 * level)).powi(2);
+        // Squared because eyes see half the light as most of it.
+        let level = ease(level).powi(2);
         mix(BLACK, if along < 0.5 { self.now } else { self.next }, level)
     }
 }

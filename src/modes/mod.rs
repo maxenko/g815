@@ -7,9 +7,13 @@
 //! default colors, and to `docs/AGENTS.md` and the README.
 mod asteroids;
 mod battle;
+mod bombs;
 mod bounce;
 mod bullets;
 mod chaos;
+mod fireworks;
+mod mirror;
+mod waterfall;
 mod waves;
 mod zombies;
 
@@ -19,12 +23,16 @@ use crate::random::Random;
 use crate::values::{BLACK, Rgb, flag, number, rgb};
 use asteroids::Asteroids;
 use battle::Battle;
+use bombs::Bombs;
 use bounce::Ball;
 use bullets::FRAME;
 use chaos::Chaos;
+use fireworks::Fireworks;
+use mirror::Mirror;
 use std::collections::BTreeMap;
 use std::time::Duration;
 use toml::{Table, Value};
+use waterfall::Waterfall;
 use zombies::Zombies;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,9 +43,13 @@ pub enum Kind {
     Zombies,
     Bounce,
     Asteroids,
+    Fireworks,
+    Waterfall,
+    Bombs,
+    Screen,
 }
 
-/// Which way waves roll.
+/// Which way waves roll, or drops fall.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Direction {
     Up,
@@ -51,8 +63,11 @@ pub enum Direction {
 pub struct Mode {
     pub kind: Kind,
     /// The two wave colors, the two armies, the survivor and the zombies, the
-    /// bouncing key and the rest, or the ship and the rocks.
+    /// bouncing key and the rest, the ship and the rocks, the drops and their trails,
+    /// or the bombs and the explosions.
     pub colors: [Rgb; 2],
+    /// The colors of fireworks. Empty for random ones.
+    pub palette: Vec<Rgb>,
     /// The color of bullets and shots.
     pub bullet: Rgb,
     /// How likely a zombie is to move in each step, 0 to 1.
@@ -61,15 +76,26 @@ pub struct Mode {
     /// - waves: how long one wave takes;
     /// - chaos: the average time between changes of a key;
     /// - asteroids: how long a rock takes to cross a key;
+    /// - waterfall: how long a drop takes to cross a key;
+    /// - fireworks and bombs: the average time between them;
+    /// - screen: how long a change takes to come through;
     /// - the others: how long one step takes.
     pub period: Duration,
     pub direction: Direction,
+    /// Bombs: random colors instead of those above.
+    pub random: bool,
+    /// Waterfall: how many keys long the trails are.
+    pub trail: usize,
     /// Chaos: one random color for the whole keyboard.
     pub whole: bool,
     /// Brightness, 0 to 1. The colors above already include it.
     scale: f64,
 }
 
+/// How many colors fireworks can have.
+const MOST_COLORS: usize = 12;
+/// Longer than the keyboard is high.
+const LONGEST_TRAIL: i64 = 8;
 /// How often waves are redrawn.
 const WAVE_FRAME: Duration = Duration::from_millis(33);
 /// More missed steps than this, such as after the PC slept, are skipped.
@@ -85,6 +111,10 @@ impl Mode {
             Some("zombies") => (Kind::Zombies, ["ffffff", "ff0000"], 140),
             Some("bounce") => (Kind::Bounce, ["e5ff00", "2000a0"], 70),
             Some("asteroids") => (Kind::Asteroids, ["ffffff", "c07800"], 350),
+            Some("fireworks") => (Kind::Fireworks, ["ffffff", "ffffff"], 700),
+            Some("waterfall") => (Kind::Waterfall, ["c0f0ff", "0050ff"], 130),
+            Some("bombs") => (Kind::Bombs, ["ffffff", "ff4000"], 900),
+            Some("screen") => (Kind::Screen, ["ffffff", "ffffff"], 300),
             other => return Err(format!("unknown mode {:?}", other.unwrap_or(""))),
         };
         let bullet = match kind {
@@ -94,22 +124,35 @@ impl Mode {
         // Slower rocks would pile up, as new ones keep coming.
         let (fastest, slowest) = match kind {
             Kind::Asteroids => (100, 2000),
+            Kind::Fireworks | Kind::Bombs => (200, 60_000),
+            Kind::Waterfall => (30, 2000),
             _ => (20, 60_000),
         };
         let period = number(t, "period_ms", period)?.clamp(fastest, slowest);
         let color = |name, default: &str| rgb(t.get(name).unwrap_or(&default.into()), scale);
+        let palette = match t.get("colors") {
+            None => Vec::new(),
+            Some(Value::Array(a)) if a.len() <= MOST_COLORS => {
+                a.iter().map(|c| rgb(c, scale)).collect::<Result<_>>()?
+            }
+            Some(_) => return Err(format!("colors should be a list of up to {MOST_COLORS}")),
+        };
         Ok(Self {
             kind,
+            palette,
             colors: [color("color1", colors[0])?, color("color2", colors[1])?],
             bullet: color("color3", bullet)?,
             zombie_speed: number(t, "zombie_speed", 25)?.clamp(5, 100) as f64 / 100.0,
             period: Duration::from_millis(period as u64),
             direction: match text("direction") {
+                None if kind == Kind::Waterfall => Direction::Down,
                 None | Some("up") => Direction::Up,
                 Some("down") => Direction::Down,
-                Some("both") => Direction::Both,
+                Some("both") if kind != Kind::Waterfall => Direction::Both,
                 Some(other) => return Err(format!("unknown direction {other:?}")),
             },
+            random: flag(t, "random")?,
+            trail: number(t, "trail", 3)?.clamp(0, LONGEST_TRAIL) as usize,
             whole: flag(t, "whole")?,
             scale,
         })
@@ -124,6 +167,10 @@ enum Scene {
     Zombies(Zombies),
     Bounce(Ball),
     Asteroids(Asteroids),
+    Fireworks(Fireworks),
+    Waterfall(Waterfall),
+    Bombs(Bombs),
+    Screen(Mirror),
 }
 
 /// A mode being played.
@@ -145,6 +192,21 @@ impl Show {
             Kind::Battle => Scene::Battle(Battle::new(&board)),
             Kind::Zombies => Scene::Zombies(Zombies::new(&board, &mut random, mode.period)),
             Kind::Bounce => Scene::Bounce(Ball::new(&mut random)),
+            Kind::Waterfall => Scene::Waterfall(Waterfall::new(
+                &board,
+                &mut random,
+                mode.direction == Direction::Up,
+                1.0 / mode.period.as_secs_f64(),
+                mode.trail,
+            )),
+            Kind::Screen => Scene::Screen(Mirror::new(&board, mode.period, mode.scale)),
+            Kind::Bombs => {
+                let colors = (!mode.random).then_some(mode.colors);
+                Scene::Bombs(Bombs::new(colors, mode.scale, mode.period))
+            }
+            Kind::Fireworks => {
+                Scene::Fireworks(Fireworks::new(&mode.palette, mode.scale, mode.period))
+            }
             Kind::Asteroids => Scene::Asteroids(Asteroids::new(1.0 / mode.period.as_secs_f64())),
         };
         Self {
@@ -188,10 +250,13 @@ impl Show {
             }
             Scene::Battle(battle) => {
                 let white = [(255.0 * self.mode.scale).round() as u8; 3];
-                (
-                    keys.map(|key| battle.color(key, colors, white)).collect(),
-                    next_step,
-                )
+                let color = |key| battle.color(key, colors, white, elapsed);
+                let wait = if battle.is_ending(elapsed) {
+                    next_step.min(FRAME)
+                } else {
+                    next_step
+                };
+                (keys.map(color).collect(), wait)
             }
             Scene::Bounce(ball) => {
                 let lit = ball.key(&self.board);
@@ -209,6 +274,13 @@ impl Show {
                     next_step
                 };
                 (keys.map(color).collect(), wait)
+            }
+            Scene::Fireworks(show) => (show.colors(&self.board, elapsed), next_step),
+            Scene::Bombs(show) => (show.colors(&self.board, elapsed), next_step),
+            Scene::Screen(mirror) => mirror.colors(&self.board, elapsed),
+            Scene::Waterfall(fall) => {
+                let color = |key: usize| fall.color(&self.board.keys[key], colors);
+                (keys.map(color).collect(), next_step)
             }
             Scene::Asteroids(game) => {
                 (game.colors(&self.board, colors, bullet, elapsed), next_step)
@@ -231,8 +303,10 @@ impl Show {
     /// Play the steps that are due, and return how long until the next one.
     fn advance(&mut self, elapsed: Duration) -> Duration {
         let length = match self.scene {
-            Scene::Waves | Scene::Chaos(_) => return Duration::ZERO, // these follow the clock
-            Scene::Asteroids(_) => FRAME,
+            // These follow the clock.
+            Scene::Waves | Scene::Chaos(_) | Scene::Screen(_) => return Duration::ZERO,
+            Scene::Asteroids(_) | Scene::Fireworks(_) => FRAME,
+            Scene::Waterfall(_) | Scene::Bombs(_) => FRAME,
             _ => self.mode.period,
         };
         let due = elapsed.as_nanos() / length.as_nanos() + 1;
@@ -244,11 +318,14 @@ impl Show {
             let now = length * self.steps as u32;
             self.steps += 1;
             match &mut self.scene {
-                Scene::Waves | Scene::Chaos(_) => {}
-                Scene::Battle(battle) => battle.step(board, random),
+                Scene::Waves | Scene::Chaos(_) | Scene::Screen(_) => {}
+                Scene::Battle(battle) => battle.step(board, random, now),
                 Scene::Bounce(ball) => ball.step(random),
                 Scene::Zombies(game) => game.step(board, random, self.mode.zombie_speed, now),
                 Scene::Asteroids(game) => game.step(random, now),
+                Scene::Fireworks(show) => show.step(board, random, now),
+                Scene::Waterfall(fall) => fall.step(random, FRAME),
+                Scene::Bombs(show) => show.step(random, now),
             }
         }
         Duration::from_nanos((due * length.as_nanos() - elapsed.as_nanos()) as u64)
@@ -289,7 +366,15 @@ mod tests {
 
     #[test]
     fn waking_up_after_hours_carries_on_instead_of_catching_up() {
-        for kind in ["battle", "zombies", "bounce", "asteroids"] {
+        for kind in [
+            "battle",
+            "zombies",
+            "bounce",
+            "asteroids",
+            "fireworks",
+            "waterfall",
+            "bombs",
+        ] {
             let mut show = show(&format!("kind='{kind}'"), 3);
             let leds = show.board.leds.clone();
             show.at(&leds, Duration::ZERO);
@@ -297,6 +382,35 @@ mod tests {
             let (colors, wait) = show.at(&leds, Duration::from_secs(8 * 3600));
             assert!(start.elapsed() < Duration::from_millis(500), "{kind}");
             assert!(colors.len() == leds.len() && wait <= show.mode.period);
+        }
+    }
+
+    #[test]
+    fn a_war_ends_in_a_smooth_fade() {
+        for period in [20, 80, 700] {
+            let text =
+                format!("kind='battle'\ncolor1='0000ff'\ncolor2='ff0000'\nperiod_ms={period}");
+            let mut show = show(&text, 11);
+            let leds = show.board.leds.clone();
+            // The light of the keyboard once every key has the winner's color.
+            let (mut now, mut levels) = (Duration::ZERO, Vec::new());
+            loop {
+                let (colors, wait) = show.at(&leds, now);
+                now += wait;
+                let first = colors[&leds[0]];
+                let level = first[0].max(first[2]);
+                let even = count(&colors, first) == leds.len();
+                if even && (level == 255 || !levels.is_empty()) {
+                    levels.push(level);
+                } else if !levels.is_empty() {
+                    break; // the next war
+                }
+                assert!(now < Duration::from_secs(3600), "no winner");
+            }
+            assert!(levels.len() > 50 && levels.ends_with(&[0]), "{levels:?}");
+            for pair in levels.windows(2) {
+                assert!(pair[1] <= pair[0] && pair[0] - pair[1] <= 16, "{levels:?}");
+            }
         }
     }
 

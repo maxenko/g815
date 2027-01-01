@@ -20,6 +20,12 @@ pub fn mix(a: Rgb, b: Rgb, amount: f64) -> Rgb {
     })
 }
 
+/// From 0 to 1, starting and ending gently, as `x` goes from 0 to 1.
+pub fn ease(x: f64) -> f64 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
 /// The light with this name.
 pub fn led(name: &str) -> Option<u8> {
     const FROM_ENTER: &str = "enter esc backspace tab space minus equals lbracket rbracket \

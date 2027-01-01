@@ -8,6 +8,9 @@ const OTHER_TABS = {macro: 'Macros', profile: 'Profiles'};
 
 // What the Modes tab offers. For each mode:
 //   a, b, c     what its colors are for; without a name there is no such color
+//   palette     it takes a list of colors, where an empty one means random
+//   random      its colors can be random instead
+//   trail       it has trails of a length that can be set
 //   dirs        the directions it can go in
 //   fast, slow  the two ends of the speed slider, in ms
 //   set         its settings when they are not given, the same as in src/modes/mod.rs
@@ -74,6 +77,43 @@ const MODES = {
     slow: 1200,
     set: {color1: 'ffffff', color2: 'c07800', color3: '0050ff', period_ms: 350},
   },
+  fireworks: {
+    name: 'Fireworks',
+    about: 'Rings, blooms, stars and sparks burst on a black sky, in random colors or your own.',
+    palette: true,
+    fast: 250,
+    slow: 4000,
+    set: {colors: [], period_ms: 700},
+  },
+  waterfall: {
+    name: 'Waterfall',
+    about: 'Drops fall from the top or rise from the bottom, with a trail as long as you like.',
+    a: 'Drops',
+    b: 'Trails',
+    dirs: {down: 'From the top', up: 'From the bottom'},
+    trail: true,
+    fast: 40,
+    slow: 800,
+    set: {color1: 'c0f0ff', color2: '0050ff', period_ms: 130, direction: 'down', trail: 3},
+  },
+  bombs: {
+    name: 'Bombs',
+    about: 'Bombs fall and explode, and the bits fly off with trails that fade.',
+    a: 'Bombs',
+    b: 'Explosions',
+    random: true,
+    fast: 300,
+    slow: 5000,
+    set: {color1: 'ffffff', color2: 'ff4000', period_ms: 900, random: false},
+  },
+  screen: {
+    name: 'Screen colors',
+    about: 'The keys glow in the colors of your main display. Only a tiny, blurred picture of it ' +
+      'is used, and nothing is kept or sent. Protected films stay black.',
+    fast: 60,
+    slow: 2500,
+    set: {period_ms: 300},
+  },
 };
 
 // What the Effects tab offers, described the same way. Here `set` is only a good start:
@@ -126,6 +166,10 @@ const MISSING_COLOR = 'ffffff';
 const FIRST_PAINT_COLOR = 'e5ff00';
 const SWATCHES = ('e5ff00 ffffff ff0000 ff6000 ffb000 00ff00 00ffb0 00c0ff 0040ff 8000ff ff00c0 ' +
   '000000').split(' ');
+
+// What the fireworks start with when they stop being random.
+const FIRST_PALETTE = ['ff2000', 'ffb000', '00c0ff', 'ff00c0'];
+const MOST_COLORS = 12;
 
 // Keys that can be painted together.
 const GROUPS = {

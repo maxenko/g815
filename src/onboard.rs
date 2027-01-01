@@ -68,7 +68,11 @@ fn simplify(look: &Look) -> (Stored, String) {
         return (Stored::Effect(animation.clone()), text);
     }
     let color = match &look.mode {
-        Some(mode) if mode.kind == modes::Kind::Chaos => {
+        Some(mode)
+            if matches!(mode.kind, modes::Kind::Chaos | modes::Kind::Screen)
+                || mode.kind == modes::Kind::Bombs && mode.random
+                || mode.kind == modes::Kind::Fireworks && mode.palette.is_empty() =>
+        {
             let cycle = Animation {
                 kind: Kind::Cycle,
                 color: BLACK, // a cycle has its own
@@ -79,7 +83,12 @@ fn simplify(look: &Look) -> (Stored, String) {
             return (Stored::Effect(cycle), "the color cycle effect".into());
         }
         // The key that bounces is small, and the rest is what you see.
+        Some(mode) if mode.kind == modes::Kind::Fireworks && !mode.palette.is_empty() => {
+            mode.palette[0]
+        }
         Some(mode) if mode.kind == modes::Kind::Bounce => mode.colors[1],
+        // The explosions, and not the small bombs.
+        Some(mode) if mode.kind == modes::Kind::Bombs => mode.colors[1],
         Some(mode) => mode.colors[0],
         None => look.main_color(),
     };

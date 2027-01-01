@@ -51,7 +51,7 @@ function readTheme(look) {
   read.color = read.color.replace('#', '');
   const kind = ['timeline', 'mode', 'animation'].find(name => look?.[name]) || 'still';
   if (kind == 'mode') {
-    read.mode = {...MODES[read.mode.kind].set, ...read.mode};
+    read.mode = {...copy(MODES[read.mode.kind].set), ...read.mode};
   }
   if (kind == 'animation') {
     const defaults = {...EFFECT_DEFAULTS, color: read.color};

@@ -609,7 +609,7 @@ function drawMotion() {
   $('kinds').replaceChildren(...Object.entries(choices).map(([kind, choice]) => {
     const button = element('button', {
       textContent: choice.name,
-      onclick: () => editTheme(() => theme[tab] = {kind, ...choice.set}),
+      onclick: () => editTheme(() => theme[tab] = {kind, ...copy(choice.set)}),
     });
     button.dataset.key = 'kind-' + kind;
     button.setAttribute('aria-pressed', kind == settings.kind);
@@ -617,9 +617,18 @@ function drawMotion() {
   }));
   $('about').textContent = chosen.about;
 
-  drawMotionColor('l1', 'c1', chosen.a);
-  drawMotionColor('l2', 'c2', chosen.b);
+  const ownColors = !settings.random;
+  const hasTrail = !chosen.trail || settings.trail > 0;
+  drawMotionColor('l1', 'c1', ownColors && chosen.a);
+  drawMotionColor('l2', 'c2', ownColors && hasTrail && chosen.b);
   drawMotionColor('l3', 'c3', chosen.c);
+
+  $('lc').hidden = !chosen.palette && !chosen.random;
+  $('random').checked = chosen.palette ? !settings.colors.length : !!settings.random;
+  drawPalette(chosen.palette ? settings.colors : []);
+  $('lt').hidden = !chosen.trail;
+  $('trail').value = settings.trail ?? 0;
+  showBeside('trail', settings.trail ? `${settings.trail} key${settings.trail == 1 ? '' : 's'}` : 'none');
 
   $('ld').hidden = !chosen.dirs;
   if (chosen.dirs) {
@@ -642,6 +651,47 @@ function drawMotionColor(labelId, inputId, name) {
   $(inputId).value = hexColor(motionSettings()[colorSetting(inputId)]);
 }
 
+// The colors of the fireworks, each with a button to remove it. None means random.
+function drawPalette(colors) {
+  $('addcolor').hidden = !colors.length;
+  $('addcolor').disabled = colors.length >= MOST_COLORS;
+  $('palette').replaceChildren(...colors.map((color, i) => {
+    const field = element('input', {type: 'color', value: hexColor(color)});
+    field.setAttribute('aria-label', `Color ${i + 1}`);
+    field.dataset.key = 'palette-' + i;
+    field.oninput = () => {
+      colors[i] = field.value.slice(1);
+      show();
+    };
+    field.onchange = settle;
+    const remove = element('button', {
+      textContent: '×',
+      title: 'Remove this color',
+      disabled: colors.length == 1,
+      onclick: () => editTheme(() => colors.splice(i, 1)),
+    });
+    remove.setAttribute('aria-label', `Remove color ${i + 1}`);
+    remove.dataset.key = 'palette-remove-' + i;
+    return element('span', {}, field, remove);
+  }));
+}
+
+let lastPalette = FIRST_PALETTE;      // comes back when random is switched off again
+$('random').onchange = event => editTheme(() => {
+  const settings = motionSettings();
+  if (!settings.colors) {
+    settings.random = event.target.checked;
+    return;
+  }
+  if (event.target.checked) lastPalette = settings.colors;
+  settings.colors = event.target.checked ? [] : copy(lastPalette);
+});
+$('addcolor').onclick = () => editTheme(() => {
+  const {colors} = motionSettings();
+  const unused = SWATCHES.find(color => color != '000000' && !colors.includes(color));
+  colors.push(unused || MISSING_COLOR);
+});
+
 // The slider goes from slow to fast in equal ratios, so both ends are easy to set.
 const sliderPeriod = ({fast, slow}) => Math.round(slow * (fast / slow) ** ($('speed').value / 100));
 
@@ -663,6 +713,12 @@ for (const id of ['c1', 'c2', 'c3']) {
 }
 $('dir').onchange = event => editTheme(() => motionSettings().direction = event.target.value);
 $('whole').onchange = event => editTheme(() => motionSettings().whole = event.target.checked);
+$('trail').oninput = event => {
+  motionSettings().trail = +event.target.value;
+  draw();
+  show();
+};
+$('trail').onchange = settle;
 $('zspeed').oninput = event => {
   motionSettings().zombie_speed = +event.target.value;
   draw();

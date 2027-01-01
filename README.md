@@ -5,7 +5,8 @@ Lights and side keys for the Logitech G815 on Windows, **without G HUB**.
 A small Rust program sits in the background, sets the key colors and turns
 G1-G5, M1-M3 and MR into shortcuts, text, links or programs. It sleeps until
 the keyboard does something: about 3 MB of private memory and no measurable
-CPU time while idle, and about 1% of one core while it plays an animation.
+CPU time while idle, 1 to 2% of one core while it plays an animation, and about 5%
+while it follows the colors of a large screen.
 
 **G815 Designer**, a separate window, paints keys, makes animations and
 builds timed key sequences for the side keys.
@@ -41,7 +42,7 @@ make them.
 |---|---|
 | Keys | Click or drag to paint keys |
 | Frames | Frame-by-frame animation. Each frame blends into the next along a curve you can shape |
-| Modes | Color waves, random chaos, two armies fighting, a zombie chase, a bouncing key, a game of Asteroids |
+| Modes | Color waves, random chaos, two armies fighting, a zombie chase, a bouncing key, a game of Asteroids, fireworks, a waterfall, falling bombs, the colors of your screen |
 | Effects | The keyboard's own breathing, color cycle, rainbow wave and ripple |
 | Macros | Key sequences for the side keys, built step by step or recorded |
 | Profiles | A theme and side keys for a program, such as a game |
@@ -176,6 +177,8 @@ you use **Save to keyboard**. Apart from that and brightness, which the keyboard
 remember, unplugging the keyboard undoes every change. It reads the keyboard's vendor channel, which reports the side keys, not what
 you type. The one exception is the zombie chase: while that is playing, `g815d` also
 sees which keys are pressed, on any keyboard, and it neither stores nor logs them.
+While the screen mode is playing, `g815d` and the designer look at your main display,
+as a picture of 48 by 15 dots that is never stored.
 g815 makes no network connections of its own, and the designer's page is built in and
 cannot load anything from the web.
 
@@ -229,7 +232,7 @@ does. Modules only use those below them in this table.
 | `timeline`, `modes/` | Frame-by-frame animation; the light shows, one file each |
 | `actions`, `macros`, `input` | What side keys do; timed sequences; sending keys to Windows |
 | `saved` | The saved themes, and flipping through them |
-| `programs`, `presses` | Which program is in front; key presses, for the zombie chase |
+| `programs`, `presses`, `screen` | Which program is in front; key presses, for the zombie chase; the colors of the display |
 | `board`, `layout`, `values`, `random` | Where the keys are and which touch; colors, names and numbers; chance |
 
 `designer/src` is the window. `main.rs` passes messages between the page and the

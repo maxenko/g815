@@ -229,13 +229,16 @@ main {
 #curve circle:focus-visible { outline: none; stroke: #fff; stroke-width: 3; }
 
 /* ---- Modes and Effects */
+#palette { display: flex; flex-wrap: wrap; gap: 8px; }
+#palette > span { display: inline-flex; }
+#palette button { width: 24px; margin-left: -1.5px; padding: 0; }
 #kinds { display: flex; flex-wrap: wrap; gap: 0 16px; margin-bottom: 10px; }
 #kinds button {
   height: auto;
   margin-left: -6px;
   padding: 0 6px 2px;
   border: 0;
-  font-size: clamp(34px, 5.1vw, 76px);
+  font-size: clamp(30px, 3.9vw, 60px);
   font-weight: 700;
   font-stretch: 75%;
   line-height: .9;

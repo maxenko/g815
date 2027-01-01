@@ -79,7 +79,8 @@ animation = { kind = "wave", period_ms = 4000, direction = "horizontal" }
 
 ```toml
 # file: themes/Mode.toml
-# kind is one of these. All but chaos take color1 and color2.
+# kind is one of these. Most take color1 and color2; chaos, fireworks and
+# screen do not.
 #   waves      direction: up, down, both. period_ms: one whole wave
 #   chaos      whole = true gives all keys the same color. period_ms: the average time
 #              between changes of a key, at least 2500, or 1500 with whole
@@ -89,7 +90,16 @@ animation = { kind = "wave", period_ms = 4000, direction = "horizontal" }
 #   bounce     color1 is the bouncing key
 #   asteroids  color1 is the ship, color3 its shots. period_ms: how long a rock takes
 #              to cross a key, 100 to 2000
-# period_ms is one step of the others. Outside asteroids it is 20 to 60000.
+#   fireworks  colors = ["ff0000", "ffb000"] is a list of up to 12; leave it out for
+#              random ones. period_ms: the average time between bursts, at least 200
+#   waterfall  color1 is the drops, color2 their trails. direction: down (default) or
+#              up. trail: 0 to 8 keys long. period_ms: how long a drop takes to cross a
+#              key, 30 to 2000
+#   bombs      color1 is the bombs, color2 the explosions; random = true for random
+#              colors. period_ms: the average time between bombs, at least 200
+#   screen     the colors of the main display. period_ms: how long a change takes to
+#              come through
+# period_ms is one step of the others. Where no limits are given it is 20 to 60000.
 mode = { kind = "battle", color1 = "0050ff", color2 = "ff3000", period_ms = 80 }
 ```
 

@@ -1,7 +1,14 @@
 //! Two armies march in from the sides and fight until one holds every key.
 use crate::board::Board;
 use crate::random::Random;
-use crate::values::{BLACK, Rgb};
+use crate::values::{BLACK, Rgb, ease, mix};
+use std::time::Duration;
+
+/// After a war the winning color stays for a moment, fades out, and leaves the keyboard
+/// dark until the next one.
+const STAY: Duration = Duration::from_millis(1000);
+const FADE: Duration = Duration::from_millis(2000);
+const DARK: Duration = Duration::from_millis(400);
 
 #[derive(Default)]
 pub struct Battle {
@@ -15,8 +22,8 @@ pub struct Battle {
     momentum: f64,
     /// Steps of fighting so far.
     fought: u32,
-    /// Steps since one side won, or 0.
-    won: u32,
+    /// When one side won.
+    won: Option<Duration>,
 }
 
 impl Battle {
@@ -29,12 +36,11 @@ impl Battle {
         }
     }
 
-    /// March, fight, or celebrate for one step.
-    pub fn step(&mut self, board: &Board, random: &mut Random) {
+    /// March or fight for one step, which starts at `now`.
+    pub fn step(&mut self, board: &Board, random: &mut Random, now: Duration) {
         self.flash.iter_mut().for_each(|f| *f = f.saturating_sub(1));
-        if self.won > 0 {
-            self.won += 1;
-            if self.won > 24 {
+        if let Some(won) = self.won {
+            if now >= won + STAY + FADE + DARK {
                 *self = Self::new(board);
             }
             return;
@@ -83,18 +89,26 @@ impl Battle {
             self.flash[taken] = 2;
         }
         if self.owner.iter().all(|o| *o == self.owner[0]) {
-            self.won = 1;
+            self.won = Some(now);
         }
     }
 
+    /// Whether the winner is being shown, which goes on between steps.
+    pub fn is_ending(&self, now: Duration) -> bool {
+        self.won.is_some_and(|won| now < won + STAY + FADE)
+    }
+
     /// `white` marks a key that has just changed hands.
-    pub fn color(&self, i: usize, colors: &[Rgb; 2], white: Rgb) -> Rgb {
+    pub fn color(&self, i: usize, colors: &[Rgb; 2], white: Rgb, now: Duration) -> Rgb {
         match self.owner[i] {
             0 => BLACK,
-            _ if self.won == 0 && self.flash[i] > 0 => white,
-            // The winners cheer.
-            _ if self.won % 8 >= 5 => BLACK,
-            n => colors[usize::from(n) - 1],
+            _ if self.won.is_none() && self.flash[i] > 0 => white,
+            n => {
+                let color = colors[usize::from(n) - 1];
+                let Some(won) = self.won else { return color };
+                let gone = now.saturating_sub(won + STAY).as_secs_f64() / FADE.as_secs_f64();
+                mix(color, BLACK, ease(gone))
+            }
         }
     }
 }
