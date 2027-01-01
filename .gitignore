@@ -1,0 +1,8 @@
+/target
+/dist
+# Logitech's own driver files and a log naming this PC: never publish.
+/driver-backup
+*.log
+# Early Python version, kept locally.
+/prototype
+__pycache__

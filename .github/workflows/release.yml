@@ -1,0 +1,17 @@
+# Pushing a tag such as v0.1.0 builds the zip and opens a draft release.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - run: .\package.ps1
+      - run: gh release create $env:GITHUB_REF_NAME (Get-Item dist\*.zip, dist\*.sha256) --draft --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
