@@ -5,7 +5,10 @@ Lights and side keys for the Logitech G815 on Windows, **without G HUB**.
 A small Rust program sits in the background, sets the key colors and turns
 G1-G5, M1-M3 and MR into shortcuts, text, links or programs. It sleeps until
 the keyboard does something: about 3 MB of private memory and no measurable
-CPU time while idle.
+CPU time while idle, and about 1% of one core while it plays an animation.
+
+**G815 Designer**, a separate window, paints keys, makes animations and
+builds timed key sequences for the side keys.
 
 > **Status: early.** Tested on one wired G815 (`046D:C33F`, firmware U1
 > 31.02.0018) on Windows 11. Other keyboards are not supported.
@@ -24,7 +27,75 @@ your account only. No administrator rights are needed. The programs are not
 code-signed, so Windows may warn about them.
 
 Quit G HUB first: two programs setting the lights will fight. To uninstall, run
-the same command with `-Remove`; your settings file is kept.
+the same command with `-Remove`; your settings and themes are kept.
+
+## Designer
+
+Open **G815 Designer** from the Start menu. Edits show on the keyboard as you
+make them.
+
+| Tab | What it does |
+|---|---|
+| Keys | Click or drag to paint keys |
+| Frames | Frame-by-frame animation. Each frame blends into the next along a curve you can shape |
+| Modes | Color waves, random chaos, two armies fighting, a zombie chase, a bouncing key, a game of Asteroids |
+| Effects | The keyboard's own breathing, color cycle, rainbow wave and ripple |
+| Macros | Key sequences for the side keys, built step by step or recorded |
+| Profiles | A theme and side keys for a program, such as a game |
+
+In the zombie chase, pressing a key drops a bullet there. The survivor fetches it and
+shoots the closest zombie. `g815d` listens for key presses only while the chase is
+playing, and never stores or logs them.
+
+The keyboard takes about 6 ms per lighting command, and one command covers 4 keys
+of any colors or more that share one. Only keys that changed are sent. Changes to
+a few keys or a few colors look smooth; giving every key a new color at once tops out
+near 5 times a second. The preview runs at the keyboard's pace.
+
+Frames and Modes are played by `g815d`, so they stop if it does. Saved themes are
+in `%LOCALAPPDATA%\g815\themes`, and the active one is `theme.toml` beside
+`g815.toml`, where it replaces `[lights]`. The designer uses the WebView2 runtime
+that comes with Windows 11.
+
+### Macros
+
+Each step is a set of keys and how long they are down. Keys that two steps share
+stay down in between, so directions roll into each other as they do by hand: a
+full circle, a quarter circle and others are ready to add. A macro plays once,
+while its side key is held, or until it is pressed again. Steps land within about
+half a millisecond; **Jitter** makes each one a random amount longer or shorter.
+
+Macros are saved in `macros.toml` beside `g815.toml` and replace what that file
+puts on the same side keys. By hand, the same thing looks like this:
+
+```toml
+[keys.M1]
+G1 = { repeat = "once", jitter = 10, steps = [
+  { keys = "down", ms = 17 }, { keys = "down+right", ms = 17 },
+  { keys = "right", ms = 17 }, { keys = "right+p", ms = 50 } ] }
+```
+
+Some online games and tournaments ban macros, and Windows marks these key presses
+as coming from software. Check the rules first.
+
+### Profiles
+
+A profile turns on when its program is the window in front, and the usual theme and
+side keys return when you switch away. It can also stay on while the program runs in
+the background. A profile can have versions, such as one per character, that change
+only the colors and side keys that differ; one of them is the default. Side keys take
+shortcuts, text, links and macros. A Dota 2 profile for the game's default keys is
+ready to add.
+
+Windows tells `g815d` when another window comes to the front, and the program's name
+comes from the system's process list. No program is opened, read or changed.
+
+### Editing the files
+
+Settings, themes, macros and profiles are plain TOML files. An open designer shows
+changes to them within about half a second and does not overwrite them. The format is
+described in [AGENTS.md](docs/AGENTS.md), which is also installed beside the files, so
+an AI agent can set things up too. `g815.exe check` looks for mistakes.
 
 ## Settings
 
@@ -75,10 +146,11 @@ replace that driver with Windows' standard one:
 The program sends no command that writes onboard profiles or firmware. Apart from
 brightness, which the keyboard may remember, unplugging the keyboard undoes every
 change. It reads only the keyboard's vendor channel, which reports the side keys,
-not what you type. It makes no network connections.
+not what you type. It makes no network connections, and the designer's page is
+built in and cannot load anything from the web.
 
 Limits: Windows blocks simulated keys from reaching programs that run as
-administrator. Colors are static; there are no animations yet.
+administrator. Key-press effects other than Ripple are not available.
 
 ## Build
 
@@ -86,7 +158,7 @@ Needs Rust with the MSVC toolchain.
 
 | Task | Command |
 |---|---|
-| Build, then install | `cargo build --release`, then `.\install.ps1` |
+| Build, then install | `cargo build --release --workspace`, then `.\install.ps1` |
 | Check on a real keyboard (run `g815 stop` first) | `.\check.ps1` |
 | Make the release zip | `.\package.ps1` |
 | List a G815's HID++ features, read-only (Python) | `python tools\hidpp_features.py` |

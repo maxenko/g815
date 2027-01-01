@@ -2,24 +2,91 @@
 //! brightness, which the keyboard may remember, every change is in its RAM.
 use crate::Result;
 use crate::hid::{Hid, Report};
-use std::collections::BTreeMap;
+use crate::look::{Animation, Kind, Rgb};
+use std::collections::{BTreeMap, VecDeque};
+use std::time::Duration;
 
-pub type Rgb = [u8; 3];
 /// Who is calling, so the two programs never take each other's replies.
 pub const SERVICE_ID: u8 = 0x0B;
 pub const CONSOLE_ID: u8 = 0x0C;
 const ONBOARD: u8 = 1;
 const HOST: u8 = 2;
+const LOGO_ZONE: u8 = 0;
 const KEYS_ZONE: u8 = 1;
-const FIXED_COLOR: u8 = 1; // effect index in the keys' zone
+const FIXED_COLOR: u8 = 1; // effect index, the same in both zones
 const IN_RAM: u8 = 1;
 
-/// Parameters that give up to 13 lights one color.
-fn color_frame(color: Rgb, leds: &[u8]) -> [u8; 16] {
-    let mut params = [0xFF; 16]; // 0xFF ends a short list
-    params[..3].copy_from_slice(&color);
-    params[3..3 + leds.len()].copy_from_slice(leds);
-    params
+/// What was last sent, so an update can send only what changed.
+enum Shown {
+    Colors(BTreeMap<u8, Rgb>),
+    Animation(Animation),
+}
+
+/// The fewest commands that give these lights their colors, as per-key function
+/// number and parameters. Each takes the keyboard 6 ms, whatever it holds.
+fn plan(colors: &BTreeMap<u8, Rgb>) -> Vec<(u8, [u8; 16])> {
+    let mut groups: BTreeMap<Rgb, Vec<u8>> = BTreeMap::new();
+    for (&led, &color) in colors {
+        groups.entry(color).or_default().push(led);
+    }
+    let (mut ranges, mut singles, mut commands) = (Vec::new(), Vec::new(), Vec::new());
+    let mut push = |function, parts: &[u8]| {
+        let mut params = [0xFF; 16]; // 0xFF ends a short list
+        params[..parts.len()].copy_from_slice(parts);
+        commands.push((function, params));
+    };
+    for ([r, g, b], leds) in groups {
+        let mut runs: Vec<[u8; 2]> = Vec::new();
+        for &led in &leds {
+            match runs.last_mut() {
+                Some(run) if run[1] + 1 == led => run[1] = led,
+                _ => runs.push([led, led]),
+            }
+        }
+        // Shares of a command: 3 ranges, 13 lights of one color or 4 of any.
+        let (by_range, by_single) = (runs.len() * 52, leds.len() * 39);
+        let by_list = leds.len().div_ceil(13) * 156;
+        if by_range <= by_list && by_range <= by_single {
+            ranges.extend(runs.iter().map(|[first, last]| [*first, *last, r, g, b]));
+        } else if by_list <= by_single {
+            for chunk in leds.chunks(13) {
+                push(6, &[&[r, g, b], chunk].concat());
+            }
+        } else {
+            singles.extend(leds.iter().map(|&led| [led, r, g, b]));
+        }
+    }
+    ranges.chunks(3).for_each(|c| push(5, &c.concat()));
+    singles.chunks(4).for_each(|c| push(1, &c.concat()));
+    commands
+}
+
+/// How long the keyboard needs to go from one set of colors to another.
+pub fn update_time(from: &BTreeMap<u8, Rgb>, to: &BTreeMap<u8, Rgb>) -> Duration {
+    let changed = to
+        .iter()
+        .filter(|(led, color)| from.get(led) != Some(color));
+    let commands = plan(&changed.map(|(&led, &color)| (led, color)).collect()).len();
+    let show = usize::from(commands > 0);
+    Duration::from_millis((commands + show) as u64 * 6)
+}
+
+/// Effect index and settings for each zone. The logo has no wave or ripple.
+fn zone_effects(a: &Animation) -> [(u8, u8, [u8; 10]); 2] {
+    let ([r, g, b], [hi, lo]) = (a.color, a.period_ms.to_be_bytes());
+    let i = a.intensity;
+    let fixed = [r, g, b, 2, 0, 0, 0, 0, 0, 0];
+    let cycle = [0, 0, 0, 0, 0, hi, lo, i, 0, 0];
+    let (keys, logo) = match a.kind {
+        Kind::Breathing => {
+            let breathing = [r, g, b, hi, lo, 0, i, 0, 0, 0];
+            ((2, breathing), (3, breathing))
+        }
+        Kind::Cycle => ((3, cycle), (2, cycle)),
+        Kind::Wave => ((4, [0, 0, 0, 0, 0, 0, lo, a.direction, i, hi]), (2, cycle)),
+        Kind::Ripple => ((5, [r, g, b, 0, hi, lo, 0, 0, 0, 0]), (FIXED_COLOR, fixed)),
+    };
+    [(KEYS_ZONE, keys.0, keys.1), (LOGO_ZONE, logo.0, logo.1)]
 }
 
 pub struct Keyboard {
@@ -32,6 +99,9 @@ pub struct Keyboard {
     effects: u8,
     profiles: u8,
     pub leds: Vec<u8>,
+    shown: Option<Shown>,
+    /// Per-key commands still to be sent for the colors in `shown`.
+    queue: VecDeque<(u8, [u8; 16])>,
 }
 
 impl Keyboard {
@@ -66,6 +136,8 @@ impl Keyboard {
             effects,
             profiles,
             leds,
+            shown: None,
+            queue: VecDeque::new(),
         })
     }
 
@@ -89,6 +161,8 @@ impl Keyboard {
     }
 
     pub fn take(&mut self) -> Result<()> {
+        self.shown = None;
+        self.queue.clear();
         self.hid.call(self.profiles, 1, &[HOST])?;
         self.hid.call(self.effects, 5, &[1, 3, 6])?;
         self.hid.call(self.gkeys, 2, &[1]).map(drop)
@@ -117,32 +191,70 @@ impl Keyboard {
         self.hid.call(self.mkeys, 1, &[1 << (bank - 1)]).map(drop)
     }
 
-    pub fn paint(&mut self, colors: &BTreeMap<u8, Rgb>, base: Rgb, first: bool) -> Result<()> {
-        // Per-key colors only show while the zone has a fixed color. Once is
-        // enough, and repeating it could flash the whole keyboard.
-        if first {
-            let [r, g, b] = base;
-            self.hid.call(
-                self.effects,
-                1,
-                &[KEYS_ZONE, FIXED_COLOR, r, g, b, 2, 0, 0, 0, 0, 0, 0, IN_RAM],
-            )?;
-        }
-        let mut groups: BTreeMap<Rgb, Vec<u8>> = BTreeMap::new();
-        for (&led, &color) in colors {
-            groups.entry(color).or_default().push(led);
-        }
-        // The first frame can arrive before the keyboard has changed mode.
-        for _ in 0..if first { 2 } else { 1 } {
-            for (color, leds) in &groups {
-                for chunk in leds.chunks(13) {
-                    self.hid
-                        .call(self.per_key, 6, &color_frame(*color, chunk))?;
-                }
+    fn zone(&mut self, zone: u8, effect: u8, settings: [u8; 10]) -> Result<()> {
+        let mut params = [0; 13];
+        params[..2].copy_from_slice(&[zone, effect]);
+        params[2..12].copy_from_slice(&settings);
+        params[12] = IN_RAM;
+        self.hid.call(self.effects, 1, &params).map(drop)
+    }
+
+    /// Run one of the keyboard's own animations.
+    pub fn animate(&mut self, animation: &Animation) -> Result<()> {
+        if !matches!(&self.shown, Some(Shown::Animation(a)) if a == animation) {
+            self.queue.clear();
+            for (zone, effect, settings) in zone_effects(animation) {
+                self.zone(zone, effect, settings)?;
             }
-            self.hid.call(self.per_key, 7, &[])?;
+            self.shown = Some(Shown::Animation(animation.clone()));
         }
         Ok(())
+    }
+
+    /// Queue what differs from the colors already shown. `send` sends it.
+    pub fn paint(&mut self, colors: BTreeMap<u8, Rgb>) -> Result<()> {
+        const SHOW: (u8, [u8; 16]) = (7, [0; 16]);
+        if let Some(Shown::Colors(old)) = &self.shown {
+            let changed = colors
+                .iter()
+                .filter(|(led, color)| old.get(led) != Some(color));
+            let commands = plan(&changed.map(|(&led, &color)| (led, color)).collect());
+            if !commands.is_empty() {
+                // Leftovers go first, so newer colors win.
+                self.queue.retain(|c| *c != SHOW);
+                self.queue.extend(commands);
+                self.queue.push_back(SHOW);
+            }
+        } else {
+            // Key colors only show while the zone has a fixed color.
+            let first = colors.values().next().copied().unwrap_or_default();
+            for zone in [KEYS_ZONE, LOGO_ZONE] {
+                self.zone(
+                    zone,
+                    FIXED_COLOR,
+                    [first[0], first[1], first[2], 2, 0, 0, 0, 0, 0, 0],
+                )?;
+            }
+            // The first frame can arrive before the keyboard has changed mode.
+            self.queue.clear();
+            for _ in 0..2 {
+                self.queue.extend(plan(&colors));
+                self.queue.push_back(SHOW);
+            }
+        }
+        self.shown = Some(Shown::Colors(colors));
+        Ok(())
+    }
+
+    /// Send up to `limit` queued commands. True once everything is shown.
+    pub fn send(&mut self, limit: usize) -> Result<bool> {
+        for _ in 0..limit {
+            let Some((function, params)) = self.queue.pop_front() else {
+                return Ok(true);
+            };
+            self.hid.call(self.per_key, function, &params)?;
+        }
+        Ok(self.queue.is_empty())
     }
 
     /// True if `r` is a reply to another program that is setting key colors.
@@ -156,9 +268,75 @@ impl Keyboard {
 mod tests {
     use super::*;
 
+    /// What the keyboard would show after these commands.
+    fn obey(commands: &[(u8, [u8; 16])]) -> BTreeMap<u8, Rgb> {
+        let mut shown = BTreeMap::new();
+        for (function, p) in commands {
+            match function {
+                1 => p.chunks(4).take_while(|c| c[0] != 0xFF).for_each(|c| {
+                    shown.insert(c[0], [c[1], c[2], c[3]]);
+                }),
+                5 => p[..15]
+                    .chunks(5)
+                    .take_while(|c| c[0] != 0xFF)
+                    .for_each(|c| {
+                        for led in c[0]..=c[1] {
+                            shown.insert(led, [c[2], c[3], c[4]]);
+                        }
+                    }),
+                6 => p[3..]
+                    .iter()
+                    .take_while(|led| **led != 0xFF)
+                    .for_each(|led| {
+                        shown.insert(*led, [p[0], p[1], p[2]]);
+                    }),
+                other => panic!("unexpected function {other}"),
+            }
+        }
+        shown
+    }
+
+    fn leds() -> impl Iterator<Item = u8> {
+        (1..=111)
+            .chain([153])
+            .chain(155..=158)
+            .chain(180..=184)
+            .chain([210])
+    }
+
     #[test]
-    fn colors_are_sent_red_first() {
-        let frame = color_frame([0xFF, 0x50, 0x00], &[38, 180]);
-        assert_eq!(frame[..6], [0xFF, 0x50, 0x00, 38, 180, 0xFF]);
+    fn every_light_gets_its_color_in_few_commands() {
+        let uniform: BTreeMap<_, _> = leds().map(|l| (l, [0xFF, 0x50, 0])).collect();
+        let distinct: BTreeMap<_, _> = leds().map(|l| (l, [l, 255 - l, 7])).collect();
+        let striped: BTreeMap<_, _> = leds().map(|l| (l, [l % 2 * 200, 9, 9])).collect();
+        let mixed: BTreeMap<_, _> = leds()
+            .map(|l| (l, [if l < 60 { 1 } else { l % 7 }, 0, 0]))
+            .collect();
+        for (colors, most) in [(uniform, 2), (distinct, 31), (striped, 11), (mixed, 14)] {
+            let commands = plan(&colors);
+            assert_eq!(obey(&commands), colors);
+            assert!(
+                commands.len() <= most,
+                "{} commands, expected at most {most}",
+                commands.len()
+            );
+        }
+    }
+
+    #[test]
+    fn a_wave_is_laid_out_like_the_keyboards_own_stored_one() {
+        let wave = Animation {
+            kind: Kind::Wave,
+            color: [0; 3],
+            period_ms: 0x0834,
+            direction: 1,
+            intensity: 100,
+        };
+        let [(zone, effect, settings), logo] = zone_effects(&wave);
+        assert_eq!(
+            (zone, effect, &settings[6..]),
+            (1, 4, &[0x34, 1, 0x64, 0x08][..])
+        );
+        assert_eq!(logo, (0, 2, [0, 0, 0, 0, 0, 0x08, 0x34, 0x64, 0, 0]));
     }
 }

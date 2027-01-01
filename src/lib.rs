@@ -1,10 +1,22 @@
 //! Drives a Logitech G815's lights and side keys without G HUB.
+mod asteroids;
+mod bullets;
 pub mod config;
 pub mod hid;
 pub mod input;
 pub mod keyboard;
+pub mod layout;
+pub mod look;
+pub mod macros;
+pub mod modes;
+pub mod player;
+pub mod presses;
+pub mod profiles;
+pub mod programs;
 pub mod service;
 pub mod session;
+pub mod timeline;
+mod zombies;
 
 pub type Result<T> = std::result::Result<T, String>;
 

@@ -1,6 +1,8 @@
 //! Turns side-key notices into effects. No I/O, so it can be tested alone.
 use crate::config::{Action, Config};
-use std::collections::BTreeMap;
+use crate::macros::{Macro, Repeat};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Instant;
 
 #[derive(Debug, PartialEq)]
@@ -8,6 +10,10 @@ pub enum Effect {
     Down(Vec<u16>),
     Up(Vec<u16>),
     Perform(Action),
+    /// Play this key's macro, or stop it if it is a toggle already playing.
+    Play(String, Arc<Macro>),
+    /// The key was let go, which ends its macro.
+    Finish(String),
     Bank(u8),
 }
 
@@ -25,6 +31,8 @@ pub struct Session {
     /// Keys with a hold action, still undecided: deadline, tap, hold.
     pending: BTreeMap<String, (Instant, Option<Action>, Action)>,
     held: BTreeMap<String, Vec<u16>>,
+    /// Keys whose macro lasts as long as they are down.
+    playing: BTreeSet<String>,
 }
 
 impl Session {
@@ -35,6 +43,7 @@ impl Session {
             masks: [0; 3],
             pending: BTreeMap::new(),
             held: BTreeMap::new(),
+            playing: BTreeSet::new(),
         }
     }
 
@@ -67,6 +76,13 @@ impl Session {
 
     fn press(&mut self, name: String, now: Instant) -> Option<Effect> {
         let tap = self.config.action(self.bank, &name).cloned();
+        // A macro starts at once, so its key cannot have a hold action too.
+        if let Some(Action::Macro(played)) = tap {
+            if played.repeat == Repeat::Held {
+                self.playing.insert(name.clone());
+            }
+            return Some(Effect::Play(name, played));
+        }
         if let Some(hold) = self.config.action(self.bank, &format!("{name}_hold")) {
             self.pending
                 .insert(name, (now + self.config.hold, tap, hold.clone()));
@@ -82,6 +98,9 @@ impl Session {
     }
 
     fn release(&mut self, name: &str) -> Option<Effect> {
+        if self.playing.remove(name) {
+            return Some(Effect::Finish(name.into()));
+        }
         if let Some(keys) = self.held.remove(name) {
             return Some(Effect::Up(keys));
         }
@@ -109,6 +128,7 @@ impl Session {
     /// Let go of everything, so no key stays stuck down.
     pub fn release_all(&mut self) -> Vec<Effect> {
         self.pending.clear();
+        self.playing.clear();
         self.masks = [0; 3];
         std::mem::take(&mut self.held)
             .into_values()
@@ -163,16 +183,36 @@ mod tests {
     }
 
     #[test]
+    fn macros_replace_a_keys_actions_and_end_as_asked() {
+        let (mut s, t) = (session(), Instant::now());
+        let text = "[macros.spin]\nrepeat='held'\nsteps=[{keys='left'}]\n[macros.hit]\nsteps=[{keys='a'}]\n\
+            [keys.M1]\nG1='spin'\nMR='hit'";
+        s.config.add_macros(text).unwrap();
+        assert!(matches!(&s.keys(Source::GKeys, 1, t)[..], [Effect::Play(k, _)] if k == "G1"));
+        s.keys(Source::MKeys, 0b10, t);
+        assert_eq!(s.keys(Source::GKeys, 0, t), [Effect::Finish("G1".into())]);
+        s.keys(Source::MKeys, 0b01, t);
+        // MR has a hold action in the settings; the macro does not wait for it.
+        assert!(matches!(&s.keys(Source::Mr, 1, t)[..], [Effect::Play(k, _)] if k == "MR"));
+        assert!(s.keys(Source::Mr, 0, t).is_empty() && s.deadline().is_none());
+        for bad in [
+            "[keys.M1]\nG1='none'",
+            "[macros.x]\nsteps=[]",
+            "[macros.x]\nsteps=[{keys='zz'}]",
+            "[macros.x]\nsteps=[{}]\n[keys.M1]\nG9='x'",
+        ] {
+            assert!(s.config.add_macros(bad).is_err(), "{bad}");
+        }
+        assert!(Config::parse("[keys.M1]\nG1_hold={steps=[{keys='a'}]}").is_err());
+    }
+
+    #[test]
     fn config_reads_sequences_colors_and_rejects_mistakes() {
         let c = Config::parse(
             "[lights]\ncolor='ff8000'\nbrightness=50\n[lights.keys]\ncapslock='ffffff'\n\
             [keys.M1]\nG1=['ctrl+c',{wait=5},{text='x'}]",
         )
         .unwrap();
-        assert_eq!(
-            c.colors(&[1, 54], 1),
-            BTreeMap::from([(1, [128, 64, 0]), (54, [128; 3])])
-        );
         assert_eq!(
             c.action(1, "G1"),
             Some(&Action::Steps(vec![

@@ -32,9 +32,38 @@ const NAMED: &[(&str, u16)] = &[
     ("previous", 0xB1),
     ("stop", 0xB2),
     ("playpause", 0xB3),
+    // The rest of the keyboard, by the names its lights have.
+    ("play", 0xB3),
+    ("lshift", 0xA0),
+    ("rshift", 0xA1),
+    ("lctrl", 0xA2),
+    ("rctrl", 0xA3),
+    ("lalt", 0xA4),
+    ("ralt", 0xA5),
+    ("lwin", 0x5B),
+    ("capslock", 0x14),
+    ("numlock", 0x90),
+    ("scrolllock", 0x91),
+    ("semicolon", 0xBA),
+    ("equals", 0xBB),
+    ("comma", 0xBC),
+    ("minus", 0xBD),
+    ("period", 0xBE),
+    ("slash", 0xBF),
+    ("grave", 0xC0),
+    ("lbracket", 0xDB),
+    ("backslash", 0xDC),
+    ("rbracket", 0xDD),
+    ("quote", 0xDE),
+    ("num_star", 0x6A),
+    ("num_plus", 0x6B),
+    ("num_minus", 0x6D),
+    ("num_dot", 0x6E),
+    ("num_slash", 0x6F),
 ];
 
-fn key(name: &str) -> Option<u16> {
+/// The virtual-key code of a key name.
+pub fn key(name: &str) -> Option<u16> {
     if let &[c] = name.as_bytes() {
         return c
             .is_ascii_alphanumeric()
@@ -42,6 +71,9 @@ fn key(name: &str) -> Option<u16> {
     }
     if let Some(n) = name.strip_prefix('f').and_then(|n| n.parse::<u16>().ok()) {
         return (1..=24).contains(&n).then_some(0x6F + n);
+    }
+    if let Some(n) = name.strip_prefix("num").and_then(|n| n.parse::<u16>().ok()) {
+        return (0..=9).contains(&n).then_some(0x60 + n);
     }
     NAMED.iter().find(|(n, _)| *n == name).map(|&(_, vk)| vk)
 }
@@ -85,7 +117,7 @@ fn send(inputs: &[INPUT]) {
 }
 
 fn entry(vk: u16, flags: u32) -> INPUT {
-    let extended = matches!(vk, 0x21..=0x28 | 0x2C..=0x2E | 0x5B | 0x5D | 0xAD..=0xB3);
+    let extended = matches!(vk, 0x21..=0x28 | 0x2C..=0x2E | 0x5B | 0x5D | 0x6F | 0x90 | 0xA3 | 0xA5 | 0xAD..=0xB3);
     let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
     keyboard_input(
         vk,
@@ -107,6 +139,16 @@ pub fn up(vks: &[u16]) {
     );
 }
 
+/// Let go of some keys and press others, with nothing able to come between.
+pub fn change(up: &[u16], down: &[u16]) {
+    let released = up.iter().rev().map(|&vk| entry(vk, KEYEVENTF_KEYUP));
+    send(
+        &released
+            .chain(down.iter().map(|&vk| entry(vk, 0)))
+            .collect::<Vec<_>>(),
+    );
+}
+
 pub fn type_text(text: &str) {
     let inputs: Vec<_> = text
         .replace('\n', "\r")
@@ -114,4 +156,33 @@ pub fn type_text(text: &str) {
         .flat_map(|u| [0, KEYEVENTF_KEYUP].map(|f| keyboard_input(0, u, KEYEVENTF_UNICODE | f)))
         .collect();
     send(&inputs);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_key_that_can_be_pressed_has_a_code() {
+        let unknown: Vec<_> = crate::layout::keys()
+            .iter()
+            .map(|k| k.name)
+            .filter(|n| key(n).is_none())
+            .collect();
+        // Not keys to Windows, or not told apart from another one.
+        assert_eq!(
+            unknown,
+            [
+                "logo",
+                "brightness",
+                "g1",
+                "g2",
+                "g3",
+                "g4",
+                "g5",
+                "num_enter",
+                "rwin"
+            ]
+        );
+    }
 }

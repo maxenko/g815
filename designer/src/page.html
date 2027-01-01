@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>G815 Designer</title>
+<style>
+/* Type: one grotesque moved by width and weight, one machine face, one Japanese.
+   Color: lime means "on"; red means "wrong"; everything else is ink on field. */
+:root { color-scheme:light; --field:#c8cac7; --ink:#0d0d0e; --dim:#3f4245; --slab:#0d0d0e; --chalk:#c8cac7; --black:#0d0d0e; --on:#e5ff00; --wrong:#b41e00;
+  --grot:Bahnschrift,"Segoe UI",sans-serif; --data:"OCR A Extended",Consolas,monospace; --jp:"Yu Gothic","Meiryo",sans-serif;
+  --m:24px; --u:min(calc((100vw - 150px)/24), calc((100vh - 430px)/7.5), 60px); font:400 14px/1.35 var(--grot); }
+:root[data-skin=charcoal] { color-scheme:dark; --field:#2b2d30; --ink:#dfe1dd; --dim:#abafb0; --slab:#141517; }
+:root[data-skin=petrol] { color-scheme:dark; --field:#12383f; --ink:#dbe5e1; --dim:#9dbab9; --slab:#061a1e; }
+* { box-sizing:border-box; }
+body { margin:0; height:100vh; display:flex; flex-direction:column; background:var(--field); color:var(--ink); user-select:none; overflow:hidden; }
+button,select,input { font:inherit; color:inherit; border-radius:0; }
+button,select,input[type=text],input[type=number] { background:none; border:1.5px solid var(--ink); height:30px; padding:0 10px; }
+select { background:var(--field); }
+button { font-weight:600; font-stretch:80%; white-space:nowrap; }
+button:hover:not(:disabled,[aria-pressed=true],[aria-selected=true]) { background:var(--ink); color:var(--field); }
+button:disabled { opacity:.35; }
+button[aria-pressed=true],button[aria-selected=true] { background:var(--on); color:var(--black); }
+:focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
+header { display:flex; flex-wrap:wrap; gap:10px 24px; align-items:flex-end; padding:16px var(--m) 14px; }
+#mark { height:44px; flex:none; }
+#tabs { display:flex; gap:12px; margin-right:auto; }
+#tabs button { border:0; height:auto; padding:0 4px; font-size:25px; line-height:.95; font-weight:700; font-stretch:75%; letter-spacing:-.02em; text-transform:uppercase; text-align:left; }
+#tabs button::before { content:attr(data-n); display:block; font:11px/1.5 var(--data); letter-spacing:0; }
+#file { display:flex; gap:6px; align-items:center; } #name { width:140px; } #themes { max-width:150px; }
+main { background:var(--slab); color:var(--chalk); display:grid; grid-template-columns:52px 1fr 52px; align-items:center; padding:20px 0 8px; }
+#spine { writing-mode:vertical-rl; justify-self:center; font:700 27px/1 var(--jp); letter-spacing:.1em; color:var(--on); }
+#board { justify-self:center; padding:6px; touch-action:none; }
+#keys { position:relative; width:calc(24*var(--u)); height:calc(7.5*var(--u)); }
+.key { --c:#000; position:absolute; padding:calc(var(--u)*.04); }
+.key i { display:flex; align-items:center; justify-content:center; width:100%; height:100%; font-style:normal; font-weight:600; font-stretch:80%; font-size:calc(var(--u)*.3);
+  background:color-mix(in srgb,var(--c) 42%,#17181a); color:color-mix(in srgb,var(--c) 80%,#a3a8ae); border:1.5px solid color-mix(in srgb,var(--c) 92%,#3a3d41); }
+.paint .key { cursor:crosshair; } .paint .key:hover i { outline:2px solid #fff; }
+#info { grid-column:1/-1; display:flex; gap:28px; align-items:center; min-height:30px; padding:6px 52px 0; font:12px/1.4 var(--data); }
+#rate { margin-left:auto; } #skin { background:var(--slab); border-color:var(--chalk); height:26px; font:12px var(--data); } #run { background:var(--on); color:var(--black); }
+#error { background:var(--wrong); color:#fff; padding:8px var(--m); } #error:empty { display:none; }
+section { flex:1; min-height:0; overflow:auto; padding:14px var(--m) 18px; }
+.row { display:flex; gap:10px 14px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+label { display:inline-flex; gap:8px; align-items:center; } label output { font:13px var(--data); min-width:62px; }
+input[type=color] { width:46px; height:30px; padding:0; background:none; border:1.5px solid var(--ink); } input[type=color]::-webkit-color-swatch-wrapper { padding:0; } input[type=color]::-webkit-color-swatch { border:0; border-radius:0; }
+input[type=range] { -webkit-appearance:none; width:190px; height:20px; background:linear-gradient(var(--ink),var(--ink)) center/100% 1.5px no-repeat; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:12px; height:20px; background:var(--ink); }
+input[type=checkbox] { width:18px; height:18px; accent-color:var(--ink); } input[type=number] { width:84px; }
+#hex { width:84px; font-family:var(--data); font-size:13px; }
+#swatches { display:flex; } .sw { width:30px; padding:0; margin-left:-1.5px; } .sw:hover:not(:disabled) { outline:3px solid var(--ink); z-index:1; }
+.sw { touch-action:none; } #chip { position:fixed; z-index:9; width:34px; height:34px; margin:-17px; border:2px solid var(--chalk); outline:2px solid var(--black); pointer-events:none; }
+.key.drop i { outline:3px solid #fff; }
+#frames { display:flex; gap:6px; overflow-x:auto; padding:4px 4px 10px; }
+.frame { flex:none; height:auto; padding:5px; } .frame canvas { display:block; background:var(--slab); } .frame.on { background:var(--on); color:var(--black); }
+.frame span { display:flex; justify-content:space-between; font:12px var(--data); margin-top:4px; }
+#p-frames { display:grid; grid-template-columns:minmax(0,1fr) 480px; gap:0 28px; } #edit { display:flex; gap:20px; align-items:flex-start; }
+@media (max-width:1100px) { #p-frames { grid-template-columns:minmax(0,1fr); } }
+#curve { flex:none; background:var(--slab); touch-action:none; } #curve circle { cursor:grab; }
+#kinds { display:flex; flex-wrap:wrap; gap:0 16px; margin-bottom:10px; }
+#kinds button { border:0; height:auto; padding:0 6px 2px; margin-left:-6px; font-size:clamp(34px,5.1vw,76px); line-height:.9; font-weight:700; font-stretch:75%; letter-spacing:-.035em; text-transform:uppercase; }
+span.row { margin:0; }
+ #p-macro { display:grid; grid-template-columns:minmax(0,1fr) 430px; gap:0 28px; }
+#steps { display:flex; gap:4px; overflow-x:auto; padding:4px 4px 10px; min-height:72px; }
+.step { flex:none; height:56px; min-width:54px; padding:4px 8px; display:flex; flex-direction:column; justify-content:space-between; align-items:center; font-size:16px; } .step small { font:12px var(--data); }
+#grid { display:grid; grid-template-columns:34px repeat(6,1fr); gap:3px; margin-bottom:10px; } #grid span { align-self:center; font:13px var(--data); } #grid button { height:32px; padding:0 4px; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
+#grid .plain { font-weight:400; color:var(--dim); } #grid .mine { background:var(--on); color:var(--black); }
+.press .key { cursor:pointer; } .press .key.off { opacity:.3; cursor:default; } #record[aria-pressed=true] { background:var(--wrong); color:#fff; } #p-macro input[type=number] { width:72px; } #mname { width:170px; }
+@media (max-width:1100px) { #p-macro { grid-template-columns:minmax(0,1fr); } }
+#error { position:fixed; left:0; right:0; bottom:0; z-index:8; }
+.press .key:not(.down) i { background:#1f2124; color:#b4b8bb; border-color:#484b50; }
+#p-profile { display:grid; grid-template-columns:minmax(0,1fr) 620px; gap:0 28px; } #pname { width:170px; } #pprog { width:170px; } #vname { width:150px; } #vlist { max-width:190px; } .pick { display:inline-flex; align-items:center; height:30px; padding:0 10px; border:1.5px solid var(--ink); font-weight:600; font-stretch:80%; color:var(--ink); }
+.pick:hover { background:var(--ink); color:var(--field); } .pick:focus-within { outline:3px solid var(--ink); outline-offset:2px; } .pick input { position:absolute; opacity:0; width:1px; height:1px; }
+#pgrid { display:grid; grid-template-columns:34px repeat(6,1fr); gap:3px; margin-bottom:10px; } #pgrid span { align-self:center; font:13px var(--data); } #pgrid select { min-width:0; width:100%; padding:0 2px; font-size:12px; } #pgrid .set { background:var(--on); color:var(--black); }
+#editing { background:var(--on); color:var(--black); display:flex; gap:14px; align-items:center; padding:6px var(--m); font-weight:600; } #editing button { border-color:var(--black); } #editing button:hover { background:var(--black); color:var(--on); }
+@media (max-width:1250px) { #p-profile { grid-template-columns:minmax(0,1fr); } }
+#ask { margin:auto; background:var(--field); color:var(--ink); border:1.5px solid var(--ink); padding:22px 26px; width:520px; max-width:calc(100vw - 40px); } #ask::backdrop { background:rgb(0 0 0 / .6); } #ask h2 { margin:0 0 14px; font-size:20px; font-stretch:75%; } #avalue { flex:1; } #arec.on { background:var(--on); color:var(--black); }
+.hint { color:var(--dim); max-width:66ch; margin:0 0 12px; } [hidden] { display:none !important; }
+</style>
+<header>
+  <svg id="mark" fill="currentColor" role="img" aria-label="G815"></svg>
+  <div role="tablist" id="tabs"></div>
+  <div id="file"><select id="themes" aria-label="Saved themes"></select><input type="text" id="name" placeholder="Theme name" maxlength="60" aria-label="Theme name"><button id="save">Save</button><button id="delete">Delete</button>
+  <button id="live" title="Show your edits on the keyboard as you make them">Live on keyboard</button></div>
+</header>
+<dialog id="ask"><form method="dialog"><h2></h2>
+  <div class="row"><select id="akind" aria-label="What it does"><option value="keys">Press keys</option><option value="text">Type text</option><option value="open">Open a link, file or program</option></select></div>
+  <div class="row"><input type="text" id="avalue" spellcheck="false" autocomplete="off" aria-label="Value"><button type="button" id="arec">Record</button></div>
+  <p class="hint"></p><div class="row"><button type="button" id="aok">Put on key</button><button type="button" id="ano">Cancel</button></div></form></dialog>
+<div id="editing" hidden><span></span><button id="done">Save and go back</button><button id="drop">Discard changes</button></div>
+<main><div id="spine" lang="ja" aria-hidden="true">キーボード</div><div id="board"><div id="keys"></div></div><span></span>
+<div id="info"><span aria-hidden="true">046D:C33F</span><span id="count"></span><button id="run" hidden>Start the keyboard program</button><span id="rate"></span><select id="skin" aria-label="Window colors"><option value="grey">Grey</option><option value="charcoal">Charcoal</option><option value="petrol">Petrol</option></select></div></main>
+<div id="error" role="alert"></div><div id="chip" hidden></div>
+<section>
+  <div class="row"><span class="row ink"><input type="color" id="color" aria-label="Paint color"><input type="text" id="hex" maxlength="7" aria-label="Paint color as hex"><span id="swatches"></span></span>
+    <label>Brightness <input type="range" id="brightness" min="0" max="100"><output></output></label><span class="row" id="uslot"><button id="undo">Undo</button><button id="redo">Redo</button></span></div>
+  <div class="row ink"><button id="fill">Fill keyboard</button><select id="group" aria-label="Paint a group of keys"></select><button id="clear">Clear painted keys</button><span class="hint" style="margin:0">Click or drag to paint, or drop a swatch on a key. Right-click erases, Alt-click picks a color.</span></div>
+  <div id="p-frames">
+    <div><div class="row"><button id="play">Play</button><button id="add">Add frame</button><button id="dup">Duplicate</button><button id="left">Move left</button><button id="right">Move right</button><button id="del">Delete frame</button>
+      <label>Repeat <select id="playback"><option value="loop">Loop</option><option value="ping-pong">Back and forth</option><option value="once">Once</option></select></label></div>
+    <div id="frames"></div></div>
+    <div id="edit"><svg id="curve" width="170" height="170" viewBox="0 0 170 170" aria-label="Blend curve"></svg>
+      <div><div class="row"><label>Time to next frame <input type="number" id="ms" min="20" max="60000" step="10"> ms</label></div>
+      <div class="row" id="presets"></div><p class="hint">The curve sets how this frame blends into the next. Drag the two handles to shape it.</p></div></div>
+  </div>
+  <div id="p-macro" hidden>
+    <div><div class="row"><select id="macros" aria-label="Macros"></select><button id="mnew">New macro</button><span class="row has"><input type="text" id="mname" maxlength="40" aria-label="Macro name"><button id="mdel">Delete macro</button></span><span class="row" id="mslot"></span></div>
+    <div class="row has"><label>Play <select id="repeat"><option value="once">Once</option><option value="held">While held</option><option value="toggle">Until pressed again</option></select></label>
+      <label title="Each step lasts up to this much longer or shorter, different every time">Jitter <input type="range" id="jitter" min="0" max="50" style="width:110px"><output></output></label><button id="record">Record keys</button><button id="slow">Show slowly</button></div>
+    <div class="row has"><label>Motion <select id="motion"></select></label><label>with <select id="dirs"><option value="left down right up">arrow keys</option><option value="a s d w">WASD</option></select></label><label>then press <select id="hit"></select></label><button id="madd">Add motion</button><button id="mirror" title="Swap left and right, for facing the other way">Mirror left/right</button></div>
+    <div id="steps" class="has"></div>
+    <div class="row has"><button id="sadd">Add step</button><button id="sdup">Duplicate</button><button id="sleft">Move left</button><button id="sright">Move right</button><button id="sdel">Delete step</button><label>Hold for <input type="number" id="sms" min="5" max="60000"> ms</label><button id="sall">Same for all steps</button><span id="total"></span></div></div>
+    <div><div id="grid"></div><p class="hint">Click a side key to put this macro on it, and again to take it off. Click keys on the keyboard above to hold them in the chosen step. Everything is saved as you go.</p>
+    <p class="hint">Some online games ban macros, and games can tell these key presses come from software.</p></div>
+  </div>
+  <div id="p-profile" hidden>
+    <div><div class="row"><label>Add a profile for <select id="padd"></select></label><label class="pick">Browse…<input type="file" id="pfile" accept=".exe"></label></div>
+    <div class="row pro"><select id="plist" aria-label="Profiles"></select><input type="text" id="pname" maxlength="40" aria-label="Profile name"><button id="pdel">Delete profile</button><span class="row" id="pslot"></span></div>
+    <div class="row pro"><label>Program <input type="text" id="pprog" maxlength="100" spellcheck="false"></label><label><input type="checkbox" id="pback"> Keep on in the background</label></div>
+    <div class="row pro"><label>Version <select id="vlist"></select></label><input type="text" id="vname" maxlength="40" aria-label="Version name"><button id="vadd">Add version</button><button id="vdef">Make default</button><button id="vdel">Delete version</button></div>
+    <div class="row pro"><label>Theme <select id="ptheme"></select></label><button id="pedit">Edit this theme</button></div>
+    <p class="hint">A profile turns on when its program is the window in front, and your usual theme comes back when you switch away. Versions, such as one per hero, start from Main and change only what you set; the default one is used. While this designer is in front, the keyboard shows your usual theme.</p></div>
+    <div class="pro"><div id="pgrid"></div><p class="hint">Side keys for this program: a shortcut, text, something to open, or a macro from the Macros tab. “Usual” keys work as they do everywhere else.</p></div>
+  </div>
+  <div id="p-mode">
+    <div id="kinds"></div><p class="hint" id="about"></p>
+    <div class="row"><label id="l1"><span></span><input type="color" id="c1"></label><label id="l2"><span></span><input type="color" id="c2"></label><label id="l3"><span></span><input type="color" id="c3"></label>
+      <label id="ld">Direction <select id="dir"></select></label><label id="lw"><input type="checkbox" id="whole"> Whole keyboard in one color</label>
+      <label id="lz">Zombie speed <input type="range" id="zspeed" min="5" max="100"><output></output></label><label id="lp">Speed <input type="range" id="speed" min="0" max="100"><output></output></label></div>
+  </div>
+</section>
+<script>
+const $ = id => document.getElementById(id), post = m => ipc.postMessage(JSON.stringify(m)), copy = o => JSON.parse(JSON.stringify(o));
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const TABS = {still:'Keys', timeline:'Frames', mode:'Modes', animation:'Effects'};
+// fast and slow ends of the speed slider, in ms; a and b name the colors
+const MODES = {
+  waves:{name:'Color waves', about:'Two colors roll across the rows.', a:'First color', b:'Second color', dirs:{up:'Up', down:'Down', both:'From the middle, both ways'}, fast:800, slow:12000, set:{color1:'ff2000', color2:'0040ff', period_ms:3000, direction:'up'}},
+  chaos:{name:'Random chaos', about:'Random colors everywhere. Each key fades out and back in with a new color in its own time, or the whole keyboard fades as one.', whole:true, fast:2500, slow:15000, set:{period_ms:4000, whole:false}},
+  battle:{name:'Two armies', about:'The armies march in from both sides, collide and fight until one holds the whole keyboard. Then a new war starts.', a:'Left army', b:'Right army', fast:40, slow:400, set:{color1:'0050ff', color2:'ff3000', period_ms:80}},
+  zombies:{name:'Zombie chase', about:'One survivor runs from more and more zombies. Press any key to drop a bullet there: the survivor fetches it and shoots the closest zombie. Click a key above to try it in the preview.', a:'Survivor', b:'Zombies', c:'Bullets', chase:true, fast:60, slow:600, set:{color1:'ffffff', color2:'ff0000', color3:'ffa000', period_ms:140, zombie_speed:25}},
+  bounce:{name:'Bouncing key', about:'One lit key bounces around the keyboard.', a:'Bouncing key', b:'Other keys', fast:30, slow:500, set:{color1:'e5ff00', color2:'2000a0', period_ms:70}},
+  asteroids:{name:'Asteroids', about:'A spaceship dodges asteroids that drift in from every side, and fires up to once a second. Big ones break in two. It plays by itself and gets harder until the ship is hit. Then a new game starts.', a:'Ship', b:'Asteroids', c:'Shots', fast:120, slow:1200, set:{color1:'ffffff', color2:'c07800', color3:'0050ff', period_ms:350}}};
+const EFFECTS = {
+  breathing:{name:'Breathing', about:'One color fades in and out.', a:'Color', fast:1000, slow:20000, set:{color:'e5ff00', period_ms:4000}},
+  cycle:{name:'Color cycle', about:'The whole keyboard moves through the rainbow.', fast:1000, slow:20000, set:{period_ms:8000}},
+  wave:{name:'Rainbow wave', about:'A rainbow runs across the keys. The logo cycles colors.', dirs:{horizontal:'Right','horizontal-reverse':'Left',vertical:'Down','vertical-reverse':'Up',out:'Outward',in:'Inward'}, fast:1000, slow:20000, set:{period_ms:4000, direction:'horizontal'}},
+  ripple:{name:'Ripple', about:'Each key press sends out a ring of color. Try it on the keyboard.', a:'Color', fast:50, slow:500, set:{color:'e5ff00', period_ms:100}}};
+const GROUPS = {'Letters':'q w e r t y u i o p a s d f g h j k l z x c v b n m','WASD':'w a s d','Numbers':'1 2 3 4 5 6 7 8 9 0','Arrows':'up down left right','F keys':'f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12','G keys':'g1 g2 g3 g4 g5','Number pad':'numlock num_slash num_star num_minus num_plus num_enter num0 num1 num2 num3 num4 num5 num6 num7 num8 num9 num_dot','Modifiers':'lshift rshift lctrl rctrl lalt ralt lwin rwin menu tab capslock enter backspace','Media keys':'previous play next mute brightness','Navigation':'insert home pageup delete end pagedown','Logo':'logo'};
+const CURVES = {linear:[0,0,1,1],'ease-in':[.42,0,1,1],'ease-out':[0,0,.58,1],'ease-in-out':[.42,0,.58,1]};
+const PRESETS = {Linear:'linear','Ease in':'ease-in','Ease out':'ease-out','Ease in and out':'ease-in-out',Overshoot:[.34,1.5,.64,1],'Hold, then jump':'hold'};
+let keys = [], caps = {}, doc, tab = 'still', frame = 0, playing = false, live = true, paint = 'e5ff00', past = [], future = [], settled, effectTimer = 0;
+
+const blank = () => ({color:'e5ff00', keys:{}, brightness:100, timeline:null, mode:{kind:'waves', ...MODES.waves.set}, animation:{kind:'wave', ...EFFECTS.wave.set}});
+const spec = () => tab == 'mode' ? MODES : EFFECTS, part = () => doc[tab];
+const canvas = () => tab == 'timeline' ? doc.timeline.frames[frame] : doc;   // what painting changes
+const hex = v => '#' + v.replace('#', '').toLowerCase();
+
+function toLook() {
+  const look = {color:doc.color, brightness:doc.brightness, keys:doc.keys};
+  if (doc.banks) look.banks = doc.banks;
+  if (tab != 'still') look[tab] = doc[tab];
+  return look;
+}
+function fromLook(look) {
+  doc = {...blank(), ...copy(look || {})};
+  doc.color = doc.color.replace('#', '');
+  tab = ['timeline','mode','animation'].find(t => look && look[t]) || 'still';
+  frame = 0; playing = tab == 'timeline';
+  if (doc.timeline) for (const f of doc.timeline.frames) { f.keys ??= {}; f.ms ??= 500; f.curve ??= 'linear'; }
+}
+// ---- macros: `view` is on while their tab is open; the theme underneath stays as it is
+let macros = {list:[], keys:{}}, view = '', pick = 0, step = 0, other = {}, lastFrame = null, recording = null, slowly = 0;
+const SIDE = ['G1','G2','G3','G4','G5','MR'], BANKS = ['M1','M2','M3'];
+const SHORT = {left:'←', right:'→', up:'↑', down:'↓', space:'Space', enter:'⏎'};
+// number pad notation: 6 is towards the opponent, 2 is down, and so on
+const MOTIONS = {'Full circle (360)':'63214789', 'Full circle, other way':'41236987', 'Two circles (720)':'6321478963214789', 'Quarter circle forward':'236', 'Quarter circle back':'214', 'Half circle forward':'41236', 'Half circle back':'63214', 'Dragon punch':'623', 'Two quarter circles':'236236', 'Dash':'656'};
+const macro = () => macros.list[pick], held = s => s.keys ? s.keys.split('+') : [];
+const caption = s => held(s).map(k => SHORT[k] || (keys.find(x => x.name == k) || {label:k}).label).join(' ') || 'pause';
+function macroFile() {
+  const out = {macros:{}, keys:{}};
+  for (const m of macros.list) if (m.steps.length) out.macros[m.name] = {repeat:m.repeat, jitter:m.jitter, steps:m.steps};
+  for (const b of BANKS) for (const [k, n] of Object.entries(macros.keys[b] || {})) if (out.macros[n]) (out.keys[b] ??= {})[k] = n;
+  return out;
+}
+let savedMacros = '';
+function saveMacros() { const data = macroFile(), s = JSON.stringify(data); if (s != savedMacros) { savedMacros = s; post({do:'macros', data}); } }
+function edit(f) { stopSlow(); f(); draw(); settle(); saveMacros(); saveProfiles(); }
+function press(names) { if (view != 'macro') return; for (const k of keys) { const on = names.includes(k.name); caps[k.name].classList.toggle('down', on); caps[k.name].style.setProperty('--c', on ? '#e5ff00' : '#000'); } }
+const light = colors => { lastFrame = colors; if (view != 'macro') keys.forEach((k, i) => caps[k.name].style.setProperty('--c', '#' + colors.substr(i * 6, 6))); };
+function stopSlow() { clearTimeout(slowly); slowly = 0; }
+function drawMacro() {
+  const m = macro(), has = !!m, s = has && m.steps[step = Math.max(0, Math.min(step, m.steps.length - 1))];
+  $('macros').replaceChildren(...(macros.list.length ? macros.list.map((x, i) => new Option(x.name, i)) : [new Option('No macros yet', '')])); $('macros').value = has ? pick : '';
+  document.querySelectorAll('.has').forEach(e => e.hidden = !has);
+  $('grid').replaceChildren(el('span'), ...SIDE.map(k => el('span', {textContent:k})), ...BANKS.flatMap(b => [el('span', {textContent:b}), ...SIDE.map(k => {
+    const on = macros.keys[b]?.[k], set = other[b]?.[k] ?? other.all?.[k], plain = typeof set == 'string' ? set : set ? Object.keys(Array.isArray(set) ? set[0] || {} : set)[0] || 'steps' : '–';
+    return el('button', {textContent:on || plain, title:on || plain, disabled:!has, className:!on ? 'plain' : has && on == m.name ? 'mine' : '', onclick:() => {
+      if (!m.steps.length) return fail('Add a step to this macro first');
+      edit(() => { const row = macros.keys[b] ??= {}; if (on == m.name) delete row[k]; else row[k] = m.name; }); }}); })]));
+  press(s ? held(s) : []);
+  if (!has) return;
+  if (document.activeElement != $('mname')) $('mname').value = m.name;
+  $('repeat').value = m.repeat; $('jitter').value = m.jitter; $('jitter').nextSibling.textContent = m.jitter ? '±' + m.jitter + '%' : 'exact';
+  $('steps').replaceChildren(...m.steps.map((x, i) => { const b = el('button', {className:'step', onclick:() => { stopSlow(); step = i; draw(); }}, caption(x), el('small', {textContent:x.ms + ' ms'})); b.setAttribute('aria-pressed', i == step); return b; }));
+  $('steps').children[step]?.scrollIntoView({block:'nearest', inline:'nearest'});
+  if (document.activeElement != $('sms')) $('sms').value = s ? s.ms : '';
+  for (const id of ['sdup','sdel','sall','mirror','slow','sms']) $(id).disabled = !s;
+  $('sleft').disabled = !step; $('sright').disabled = !s || step == m.steps.length - 1;
+  const total = m.steps.reduce((t, x) => t + x.ms, 0); $('total').textContent = s ? `${m.steps.length} steps, ${time(total)} in all` : '';
+  $('record').setAttribute('aria-pressed', !!recording); $('record').textContent = recording ? 'Stop recording' : 'Record keys'; $('slow').textContent = slowly ? 'Stop' : 'Show slowly';
+}
+// ---- profiles
+let ready = false, profiles = [], chosen = 0, sub = -1, peeked = null, peekKey = '', editing = null, savedProfiles = '';
+const NEW = '\u0001new', NOW = '\u0001now';      // no macro can have these names
+const USUAL = {color:'0a0a10', brightness:100};
+// Dota 2's default keys: abilities, ultimate, items, control groups, orders, hero
+const dota = {...USUAL, keys:Object.fromEntries([['q w e d f', '00a0ff'], ['r', 'ffb000'], ['z x c v b n', '00ff40'], ['1 2 3 4 5', '8000ff'], ['a', 'ff0000'], ['s h m', 'ffffff'], ['f1', 'e5ff00']].flatMap(([k, c]) => k.split(' ').map(n => [n, c])))};
+const READY = {'Dota 2':{program:'dota2.exe', look:dota}};
+const prof = () => profiles[chosen];
+// what the controls change: the profile, or the version of it that is open
+const openPart = () => prof()?.versions[sub] || prof(), themeOf = () => openPart()?.theme || prof()?.theme || '';
+const parts = () => profiles.flatMap(p => [p, ...p.versions]);
+// every table of side keys that names macros, to follow renames and deletions
+const keyRows = () => [macros.keys, ...parts().map(p => p.keys)].flatMap(k => Object.values(k));
+// what a side key does, in a few words: a macro or shortcut by name, or an action
+const plain = v => typeof v == 'string' ? v : v?.text != null ? `types “${v.text}”` : v?.open ? `opens ${v.open}` : v?.run ? `runs ${v.run[0]}` : 'several steps';
+let asking = null;         // {title, now, done} while the shortcut box is open
+function ask(title, now, done) {
+  const kind = now?.text != null ? 'text' : now?.open ? 'open' : 'keys';
+  asking = {done}; $('ask').querySelector('h2').textContent = title; $('akind').value = kind;
+  $('avalue').value = typeof now == 'string' ? now : now?.[kind] ?? ''; askKind(); $('ask').showModal(); $('avalue').focus();
+}
+function askKind() { const k = $('akind').value; $('arec').hidden = k != 'keys'; listen(false); $('ask').querySelector('.hint').textContent = {keys:'Press Record and then the keys, or type them: ctrl+shift+t, f5, win+e, playpause, volumeup.', text:'Typed out as it is, in any program.', open:'A web address, or the path of a file, folder or program.'}[k]; }
+function listen(on) { $('arec').classList.toggle('on', on); $('arec').textContent = on ? 'Press the keys…' : 'Record'; if (on) { pressed = []; $('avalue').value = ''; $('arec').focus(); } }
+let pressed = [];
+function profileFile() {
+  const empty = new Set(macros.list.filter(m => !m.steps.length).map(m => m.name));
+  const keysOf = p => { const keys = {};
+    for (const b of ['all', ...BANKS]) for (const [k, n] of Object.entries(p.keys[b] || {})) if (!ready || !empty.has(n)) (keys[b] ??= {})[k] = n;
+    return keys; };
+  return {profiles:profiles.filter(p => p.program).map(p => ({name:p.name, program:p.program, theme:p.theme, background:p.background, default:p.default, keys:keysOf(p),
+    ...(p.versions.length && {versions:p.versions.map(v => ({name:v.name, theme:v.theme, keys:keysOf(v)}))})}))};
+}
+function saveProfiles() { const data = profileFile(), t = JSON.stringify(data); if (t != savedProfiles) { savedProfiles = t; post({do:'profiles', data}); } }
+function peek(again) {     // show the chosen profile's theme in the window only
+  const name = themeOf(), key = JSON.stringify([name, name ? '' : toLook()]);
+  if (again || key != peekKey) { peekKey = key; post({do:'peek', name, look:toLook()}); }
+}
+function addProfile(name, program, theme = '') {
+  let n = name, i = 2; while (profiles.some(p => p.name.toLowerCase() == n.toLowerCase())) n = `${name} ${i++}`;
+  edit(() => { profiles.push({name:n, program:program.toLowerCase(), theme, background:false, default:'', keys:{}, versions:[]}); chosen = profiles.length - 1; sub = -1; });
+}
+const usualAction = (b, k) => { const on = macros.keys[b]?.[k]; if (on) return on; const set = other[b]?.[k] ?? other.all?.[k]; return set ? plain(set) : 'nothing'; };
+function drawProfile() {
+  const p = prof();
+  document.querySelectorAll('.pro').forEach(e => e.hidden = !p);
+  if (!p) return peek();
+  $('plist').replaceChildren(...profiles.map((x, i) => new Option(x.name, i))); $('plist').value = chosen;
+  for (const [id, v] of [['pname', p.name], ['pprog', p.program]]) if (document.activeElement != $(id)) $(id).value = v;
+  sub = Math.min(sub, p.versions.length - 1);
+  const v = p.versions[sub], t = v || p, star = n => p.default == n ? ' (default)' : '';
+  $('vlist').replaceChildren(new Option('Main' + star(''), -1), ...p.versions.map((x, i) => new Option(x.name + star(x.name), i))); $('vlist').value = sub;
+  $('vname').hidden = $('vdel').hidden = !v; if (v && document.activeElement != $('vname')) $('vname').value = v.name;
+  $('vdef').disabled = p.default == (v?.name || '');
+  const names = known(); if (t.theme && !names.includes(t.theme)) names.push(t.theme);
+  $('ptheme').replaceChildren(new Option(v ? 'Same as Main' : 'My usual theme', ''), ...names.map(n => new Option(n, n))); $('ptheme').value = t.theme; $('pedit').disabled = !themeOf(); $('pedit').textContent = v && !v.theme && p.theme ? 'Edit Main’s theme' : 'Edit this theme';
+  $('pback').checked = p.background;
+  $('pgrid').replaceChildren(el('span'), ...SIDE.map(k => el('span', {textContent:k})), ...BANKS.flatMap(b => [el('span', {textContent:b}), ...SIDE.map(k => {
+    const now = t.keys[b]?.[k], up = v && (p.keys[b]?.[k] ?? p.keys.all?.[k]), all = t.keys.all?.[k], list = macros.list.filter(m => m.steps.length).map(m => m.name), isMacro = list.includes(now);
+    const put = x => edit(() => { const row = t.keys[b] ??= {}; if (x) row[k] = x; else delete row[k]; });
+    const c = el('select', {className:now ? 'set' : '', title:`${b} ${k}: ${now ? plain(now) : 'not set here'}`, onchange:e => { const x = e.target.value; if (x == NEW) { draw(); ask(`${p.name}${v ? ' / ' + v.name : ''}: ${b} ${k}`, isMacro ? null : now, put); } else if (x != NOW) put(x); }},
+      new Option(all ? plain(all) : up ? `Main (${plain(up)})` : `usual (${usualAction(b, k)})`, ''), ...(now && !isMacro ? [new Option(plain(now), NOW)] : []), new Option(now && !isMacro ? 'Change shortcut…' : 'Shortcut…', NEW), ...list.map(n => new Option('Macro: ' + n, n)));
+    c.setAttribute('aria-label', `${b} ${k}`); c.value = !now ? '' : isMacro ? now : NOW; return c; })]));
+  peek();
+}
+// a profile's theme is edited in the usual tabs; the usual theme waits in `editing`
+function startEditing(name, look) {
+  leave(); editing = {name, home:JSON.stringify({doc, tab, frame}), look:toLook()};
+  fromLook(look); restart = true; past = []; future = []; settled = snapshot(); draw(); show();
+}
+function stopEditing(save) {
+  if (save) post({do:'save', name:editing.name, look:toLook(), quiet:true});
+  ({doc, tab, frame} = JSON.parse(editing.home)); editing = null; playing = tab == 'timeline'; past = []; future = [];
+  view = 'profile'; settled = snapshot(); peekKey = ''; draw(); show();
+}
+let waiting = 0, restart = false;
+function show() {          // at most 20 times a second while dragging
+  waiting ||= setTimeout(() => {
+    waiting = 0;
+    const look = toLook(), f = tab == 'timeline' && !playing && canvas();
+    post({do:'show', look:editing ? editing.look : look, now: f ? {color:f.color, keys:f.keys, brightness:doc.brightness} : look, live, restart});
+    restart = false;
+    if (view == 'profile') peek(true);
+  }, 50);
+}
+const snapshot = () => JSON.stringify({doc, tab, frame, macros, pick, step, profiles, chosen, sub});
+function settle() {        // one undo step per finished edit
+  const s = snapshot(); if (s == settled) return;
+  past.push(settled); if (past.length > 200) past.shift();
+  future = []; settled = s; buttons();
+}
+function travel(from, to) {
+  if (!from.length) return;
+  to.push(settled); settled = from.pop();
+  ({doc, tab, frame, macros, pick, step, profiles, chosen, sub} = JSON.parse(settled)); playing = false; stopSlow(); draw(); show(); saveMacros(); saveProfiles();
+}
+const buttons = () => { $('undo').disabled = !past.length; $('redo').disabled = !future.length; };
+function change(f) { f(); draw(); show(); settle(); }
+
+// ---- drawing the controls from `doc`
+const period = s => Math.round(s.slow * (s.fast / s.slow) ** ($('speed').value / 100));
+const time = ms => ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s';
+function draw() {
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab == (view || tab));
+  const painting = !view && (tab == 'still' || tab == 'timeline');
+  $('p-macro').hidden = view != 'macro'; $('p-profile').hidden = view != 'profile'; $('board').classList.toggle('press', view == 'macro');
+  $('editing').hidden = !editing; if (editing) $('editing').firstChild.textContent = `Editing the theme “${editing.name}”. Your usual theme is kept.`;
+  for (const b of $('tabs').children) b.hidden = !!editing && !TABS[b.dataset.tab]; $('brightness').closest('.row').hidden = !!view; $({macro:'mslot', profile:'pslot'}[view] || 'uslot').append($('undo'), $('redo')); for (const id of ['themes', 'name', 'save', 'delete']) $(id).hidden = !!view || !!editing;
+  $('board').classList.toggle('paint', painting); document.querySelectorAll('.ink').forEach(e => e.hidden = !painting);
+  $('p-frames').hidden = view || tab != 'timeline'; $('p-mode').hidden = view || painting;
+  $('brightness').value = doc.brightness; $('brightness').nextSibling.textContent = doc.brightness + '%';
+  $('color').value = hex(paint); if (document.activeElement != $('hex')) $('hex').value = hex(paint);
+  $('live').setAttribute('aria-pressed', live); buttons();
+  if (view) return view == 'macro' ? drawMacro() : drawProfile();
+  if (tab == 'timeline') drawFrames();
+  if (!painting) drawMode();
+}
+function drawMode() {
+  const p = part(), s = spec()[p.kind];
+  $('kinds').replaceChildren(...Object.entries(spec()).map(([kind, m]) => {
+    const b = el('button', {textContent:m.name, onclick:() => change(() => doc[tab] = {kind, ...m.set})}); b.setAttribute('aria-pressed', kind == p.kind); return b; }));
+  $('about').textContent = s.about;
+  for (const [l, c, n] of [['l1', 'c1', s.a], ['l2', 'c2', s.b], ['l3', 'c3', s.c]]) { $(l).hidden = !n; if (n) { $(l).firstChild.textContent = n; $(c).value = hex(p[slot(c)] || s.set[slot(c)] || 'ffffff'); } }
+  $('ld').hidden = !s.dirs; if (s.dirs) { $('dir').replaceChildren(...Object.entries(s.dirs).map(([v, t]) => new Option(t, v))); $('dir').value = p.direction; }
+  $('lz').hidden = !s.chase; $('zspeed').value = p.zombie_speed ?? 25; $('zspeed').nextSibling.textContent = `${p.zombie_speed ?? 25}% of the survivor's`;
+  $('lw').hidden = !s.whole; $('whole').checked = !!p.whole;
+  if (document.activeElement != $('speed') || period(s) != p.period_ms) $('speed').value = 100 * Math.log(p.period_ms / s.slow) / Math.log(s.fast / s.slow);
+  $('speed').nextSibling.textContent = time(p.period_ms);
+}
+const slot = c => tab == 'animation' ? 'color' : c.replace('c', 'color');
+function thumb(f) {
+  const c = el('canvas', {width:120, height:38}), g = c.getContext('2d');
+  for (const k of keys) { g.fillStyle = hex(f.keys[k.name] || f.color); g.fillRect(k.x * 5, k.y * 5, k.w * 5 - 1, k.h * 5 - 1); }
+  return c;
+}
+function drawFrames() {
+  const fs = doc.timeline.frames; frame = Math.min(frame, fs.length - 1);
+  $('frames').replaceChildren(...fs.map((f, i) => {
+    const b = el('button', {className:'frame', onclick:() => { frame = i; playing = false; draw(); show(); }}, thumb(f), el('span', {}, el('b', {textContent:i + 1}), time(f.ms)));
+    b.setAttribute('aria-pressed', i == frame && !playing); return b; }));
+  if (!playing) $('frames').children[frame].scrollIntoView({block:'nearest', inline:'nearest'});
+  $('play').textContent = playing ? 'Stop' : 'Play'; $('playback').value = doc.timeline.playback;
+  $('del').disabled = fs.length < 2; $('add').disabled = $('dup').disabled = fs.length >= 200; $('left').disabled = !frame; $('right').disabled = frame == fs.length - 1;
+  const f = fs[frame]; if (document.activeElement != $('ms')) $('ms').value = f.ms;
+  $('presets').replaceChildren(...Object.entries(PRESETS).map(([n, v]) => {
+    const b = el('button', {textContent:n, onclick:() => change(() => canvas().curve = copy(v))}); b.setAttribute('aria-pressed', JSON.stringify(v) == JSON.stringify(f.curve)); return b; }));
+  drawCurve(f.curve);
+}
+const CX = x => 15 + x * 140, CY = y => 120 - y * 70;   // leaves room to overshoot
+function drawCurve(c) {
+  if (c == 'hold') { $('curve').innerHTML = `<path d="M15 120H155V50" fill="none" stroke="#e5ff00" stroke-width="2.5"/>`; return; }
+  const [a, b, d, e] = CURVES[c] || c;
+  $('curve').innerHTML = `<path d="M15 120H155M15 50H155" stroke="#4b4e53"/><path d="M15 120L${CX(a)} ${CY(b)}M155 50L${CX(d)} ${CY(e)}" stroke="#a0a5ad"/>
+    <path d="M15 120C${CX(a)} ${CY(b)} ${CX(d)} ${CY(e)} 155 50" fill="none" stroke="#e5ff00" stroke-width="2.5"/>
+    <circle data-i="0" cx="${CX(a)}" cy="${CY(b)}" r="8" fill="#e5ff00"/><circle data-i="2" cx="${CX(d)}" cy="${CY(e)}" r="8" fill="#e5ff00"/>`;
+}
+// ---- events
+// The wordmark is laid out from keycaps, three by five to a letter.
+$('mark').innerHTML = ['111100101101111', '111101111101111', '010110010010111', '111100111001111'].map((bits, n) =>
+  [...bits].map((on, i) => on == 1 ? `<rect x="${n * 14 + i % 3 * 4}" y="${(i / 3 | 0) * 4}" width="3.5" height="3.5"/>` : '').join('')).join('');
+$('mark').setAttribute('viewBox', '0 0 53.5 19.5');
+$('tabs').append(...Object.entries(TABS).map(([t, n]) => { const b = el('button', {textContent:n, role:'tab', onclick:() => change(() => {
+  leave(); tab = t; playing = false;
+  if (t == 'timeline') doc.timeline ??= {playback:'loop', frames:[{color:doc.color, keys:copy(doc.keys), ms:800, curve:'ease-in-out'}, {color:'000000', keys:{}, ms:800, curve:'ease-in-out'}]};
+}) }); b.dataset.tab = t; b.dataset.n = '0' + (Object.keys(TABS).indexOf(t) + 1); return b; }));
+{ const b = el('button', {textContent:'Profiles', role:'tab', onclick:() => { leave(); playing = false; view = 'profile'; peekKey = ''; post({do:'programs'}); draw(); }}); b.dataset.tab = 'profile'; b.dataset.n = '06'; queueMicrotask(() => $('tabs').append(b)); }
+{ const b = el('button', {textContent:'Macros', role:'tab', onclick:() => { playing = false; leave(); view = 'macro'; draw(); show(); }}); b.dataset.tab = 'macro'; b.dataset.n = '05'; $('tabs').append(b); }
+function leave() { if (view) { view = ''; stopSlow(); if (recording) stopRecording(); if (lastFrame) light(lastFrame); } }
+const free = base => { let n = base, i = 2; while (macros.list.some(m => m.name.toLowerCase() == n.toLowerCase())) n = `${base} ${i++}`; return n; };
+$('macros').onchange = e => { stopSlow(); pick = +e.target.value; step = 0; draw(); };
+$('mnew').onclick = () => edit(() => { macros.list.push({name:free('Macro 1'), repeat:'once', jitter:0, steps:[]}); pick = macros.list.length - 1; step = 0; });
+$('mname').onchange = e => {
+  const m = macro(), name = e.target.value.trim(); e.target.blur();
+  if (!name || macros.list.some(x => x != m && x.name.toLowerCase() == name.toLowerCase())) { fail(name ? 'Another macro has that name' : 'A macro needs a name'); return draw(); }
+  edit(() => { for (const row of keyRows()) for (const k in row) if (row[k] == m.name) row[k] = name; m.name = name; });
+};
+$('mdel').onclick = () => edit(() => { const [m] = macros.list.splice(pick, 1); for (const row of keyRows()) for (const k in row) if (row[k] == m.name) delete row[k]; pick = Math.max(0, pick - 1); step = 0; });
+$('repeat').onchange = e => edit(() => macro().repeat = e.target.value);
+$('jitter').oninput = e => { macro().jitter = +e.target.value; drawMacro(); }; $('jitter').onchange = () => edit(() => {});
+const put = s => edit(() => { const a = macro().steps; a.splice(a.length ? step + 1 : 0, 0, s); step = a.length > 1 ? step + 1 : 0; });
+$('sadd').onclick = () => put({keys:'', ms:macro().steps[step]?.ms || 33}); $('sdup').onclick = () => put(copy(macro().steps[step]));
+$('sdel').onclick = () => edit(() => { macro().steps.splice(step, 1); step = Math.max(0, step - 1); });
+const shift = by => edit(() => { const a = macro().steps; a.splice(step + by, 0, a.splice(step, 1)[0]); step += by; });
+$('sleft').onclick = () => shift(-1); $('sright').onclick = () => shift(1);
+const msOf = v => Math.min(60000, Math.max(5, Math.round(+v) || 33));
+$('sms').onchange = e => { const v = msOf(e.target.value); e.target.value = v; edit(() => macro().steps[step].ms = v); };
+$('sall').onclick = () => { const v = msOf($('sms').value); edit(() => macro().steps.forEach(s => s.ms = v)); };
+$('mirror').onclick = () => edit(() => { const f = {left:'right', right:'left', a:'d', d:'a'}; for (const s of macro().steps) s.keys = held(s).map(k => f[k] || k).join('+'); });
+$('motion').append(...Object.keys(MOTIONS).map(m => new Option(m)));
+function toggleKey(n) { if (!macro()) $('mnew').click(); edit(() => { const a = macro().steps; if (!a.length) a.push({keys:'', ms:33}); const s = a[step], h = held(s); s.keys = (h.includes(n) ? h.filter(k => k != n) : [...h, n]).join('+'); }); }
+// 17 ms is just over one frame at 60 a second, so a game sees every direction
+$('madd').onclick = () => edit(() => {
+  const [l, d, r, u] = $('dirs').value.split(' '), to = {1:[l, d], 2:[d], 3:[r, d], 4:[l], 5:[], 6:[r], 7:[l, u], 8:[u], 9:[r, u]}, a = macro().steps, hit = $('hit').value;
+  const digits = [...MOTIONS[$('motion').value]]; for (const n of digits) a.push({keys:to[n].join('+'), ms:17});
+  if (hit) a.push({keys:[...to[digits.at(-1)], hit].join('+'), ms:50}); step = a.length - 1;
+});
+$('slow').onclick = () => { if (slowly) { stopSlow(); return draw(); } step = 0; const next = () => { draw(); slowly = setTimeout(() => { if (step < macro().steps.length - 1) { step++; next(); } else { slowly = 0; draw(); } }, 300); }; slowly = 1; next(); };
+// recording: the browser's key codes to our names; sides of Shift and the like are kept
+const CODES = {Space:'space', Enter:'enter', Escape:'esc', Backspace:'backspace', Tab:'tab', CapsLock:'capslock', Minus:'minus', Equal:'equals', BracketLeft:'lbracket', BracketRight:'rbracket', Backslash:'backslash', Semicolon:'semicolon', Quote:'quote', Backquote:'grave', Comma:'comma', Period:'period', Slash:'slash', ShiftLeft:'lshift', ShiftRight:'rshift', ControlLeft:'lctrl', ControlRight:'rctrl', AltLeft:'lalt', AltRight:'ralt', ContextMenu:'menu', Insert:'insert', Delete:'delete', Home:'home', End:'end', PageUp:'pageup', PageDown:'pagedown', NumLock:'numlock', ScrollLock:'scrolllock', Pause:'pause', PrintScreen:'printscreen', NumpadAdd:'num_plus', NumpadSubtract:'num_minus', NumpadMultiply:'num_star', NumpadDivide:'num_slash', NumpadDecimal:'num_dot', NumpadEnter:'enter'};
+const codeName = c => CODES[c] || (/^Key[A-Z]$/.test(c) ? c[3].toLowerCase() : /^Digit\d$/.test(c) ? c[5] : /^Numpad\d$/.test(c) ? 'num' + c[6] : /^Arrow/.test(c) ? c.slice(5).toLowerCase() : /^F\d+$/.test(c) ? c.toLowerCase() : null);
+function note(e) {
+  e.preventDefault(); e.stopImmediatePropagation();
+  const n = codeName(e.code), rec = recording, down = e.type == 'keydown'; if (!n || e.repeat || down == rec.down.includes(n)) return;
+  const now = e.timeStamp; if (rec.steps.length) rec.steps.at(-1).ms = now - rec.since;
+  rec.since = now; rec.down = down ? [...rec.down, n] : rec.down.filter(k => k != n); rec.steps.push({keys:rec.down.join('+'), ms:0}); press(rec.down);
+}
+for (const t of ['keydown', 'keyup']) addEventListener(t, e => { if (recording) note(e); }, true);
+function stopRecording() {
+  const {steps} = recording; recording = null;
+  while (steps.length && !steps.at(-1).keys) steps.pop();               // the wait before Stop was clicked
+  const tidy = steps.filter((s, i) => s.ms >= 5 || i == steps.length - 1).slice(0, 500).map(s => ({keys:s.keys, ms:msOf(s.ms)}));
+  edit(() => { if (tidy.length) { macro().steps = tidy; step = 0; } });
+}
+$('record').onclick = () => { if (recording) return stopRecording(); stopSlow(); recording = {steps:[], down:[], since:0}; $('record').blur(); draw(); press([]); };
+$('swatches').append(...'e5ff00 ffffff ff0000 ff6000 ffb000 00ff00 00ffb0 00c0ff 0040ff 8000ff ff00c0 000000'.split(' ').map(c => { const b = el('button', {className:'sw', title:'#' + c, onclick:() => { paint = c; draw(); }}); b.style.background = '#' + c; b.dataset.color = c; return b; }));
+$('group').append(new Option('Paint a group…', ''), ...Object.keys(GROUPS).map(g => new Option(g)));
+$('group').onchange = e => { const g = GROUPS[e.target.value]; e.target.value = ''; if (g) change(() => g.split(' ').forEach(k => canvas().keys[k] = paint)); };
+$('color').oninput = e => { paint = e.target.value.slice(1); draw(); };
+$('hex').oninput = e => { const v = e.target.value.replace('#', ''); if (/^[0-9a-f]{6}$/i.test(v)) { paint = v.toLowerCase(); draw(); } };
+$('hex').onblur = draw;
+$('fill').onclick = () => change(() => { canvas().color = paint; canvas().keys = {}; });
+$('clear').onclick = () => change(() => canvas().keys = {});
+$('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past);
+$('brightness').oninput = e => { doc.brightness = +e.target.value; draw(); show(); }; $('brightness').onchange = settle;
+let stroke = null;
+let last = null;
+function touch(e) {
+  const c = canvas(), {clientX:x, clientY:y} = e, [px, py] = last || [x, y], steps = Math.ceil(Math.hypot(x - px, y - py) / 8) || 1;
+  last = [x, y];
+  for (let i = 1; i <= steps; i++) {
+    const n = document.elementFromPoint(px + (x - px) * i / steps, py + (y - py) * i / steps)?.closest('.key')?.dataset.name;
+    if (n && stroke == 'erase') delete c.keys[n]; else if (n) c.keys[n] = paint;
+  }
+  if (tab == 'timeline') $('frames').children[frame].firstChild.replaceWith(thumb(c));
+  show();
+}
+const chasing = () => !view && tab == 'mode' && doc.mode.kind == 'zombies';
+addEventListener('keydown', e => { const n = chasing() && !e.repeat && codeName(e.code); if (n) post({do:'press', name:n}); });
+$('board').onpointerdown = e => {
+  if (view == 'profile') return;
+  if (view) { const k = e.target.closest('.key'); if (k && e.button == 0 && !recording && !k.classList.contains('off')) toggleKey(k.dataset.name); return; }
+  if (chasing() && e.button == 0) { const k = e.target.closest('.key'); if (k) post({do:'press', name:k.dataset.name}); return; }
+  if (!$('board').classList.contains('paint') || e.button == 1) return;
+  const k = e.target.closest('.key');
+  if (e.altKey) { if (k) { paint = canvas().keys[k.dataset.name] || canvas().color; draw(); } return; }
+  if (playing) { playing = false; draw(); }
+  stroke = e.button == 2 ? 'erase' : 'paint'; last = null; $('board').setPointerCapture(e.pointerId); touch(e);
+};
+$('board').onpointermove = e => { if (stroke) touch(e); };
+$('board').onpointerup = $('board').onpointercancel = () => { if (stroke) { stroke = null; settle(); } };
+oncontextmenu = e => { if (e.target.type != 'text') e.preventDefault(); };
+// a swatch can be dropped on a key; a press without moving is still a click
+let carried = null, target = null;
+const aim = key => { target?.classList.remove('drop'); target = key; target?.classList.add('drop'); };
+function letGo() { carried = null; aim(null); $('chip').hidden = true; }
+$('swatches').onpointerdown = e => { if (e.target.dataset.color && e.button == 0) carried = {color:e.target.dataset.color, x:e.clientX, y:e.clientY}; };
+addEventListener('pointermove', e => {
+  if (!carried) return;
+  if (!(e.buttons & 1)) return letGo();
+  if ($('chip').hidden && Math.hypot(e.clientX - carried.x, e.clientY - carried.y) < 5) return;
+  Object.assign($('chip').style, {left:e.clientX + 'px', top:e.clientY + 'px', background:'#' + carried.color}); $('chip').hidden = false;
+  aim(document.elementFromPoint(e.clientX, e.clientY)?.closest('.key'));
+});
+addEventListener('pointerup', () => {
+  if (carried && target) { const {color} = carried, name = target.dataset.name; change(() => { playing = false; canvas().keys[name] = color; }); }
+  letGo();
+});
+addEventListener('pointercancel', letGo); addEventListener('blur', letGo);
+$('play').onclick = () => { playing = !playing; restart = playing; draw(); show(); };
+const insert = f => change(() => { doc.timeline.frames.splice(frame + 1, 0, f); frame++; playing = false; });
+$('add').onclick = () => insert({color:'000000', keys:{}, ms:canvas().ms, curve:copy(canvas().curve)});
+$('dup').onclick = () => insert(copy(canvas()));
+$('del').onclick = () => change(() => { doc.timeline.frames.splice(frame, 1); frame = Math.max(0, frame - 1); playing = false; });
+const move = by => change(() => { const fs = doc.timeline.frames; fs.splice(frame + by, 0, fs.splice(frame, 1)[0]); frame += by; playing = false; });
+$('left').onclick = () => move(-1); $('right').onclick = () => move(1);
+$('playback').onchange = e => change(() => doc.timeline.playback = e.target.value);
+$('ms').onchange = e => { const v = Math.min(60000, Math.max(20, Math.round(+e.target.value) || 500)); e.target.value = v; change(() => canvas().ms = v); };
+let handle = null;
+$('curve').onpointerdown = e => { const i = e.target.dataset.i; if (i) { handle = +i; $('curve').setPointerCapture(e.pointerId); } };
+$('curve').onpointermove = e => {
+  if (handle === null) return;
+  const r = $('curve').getBoundingClientRect(), f = canvas(), c = [...(CURVES[f.curve] || f.curve)], clamp = (v, a, b) => Math.round(Math.min(b, Math.max(a, v)) * 100) / 100;
+  c[handle] = clamp((e.clientX - r.left - 15) / 140, 0, 1); c[handle + 1] = clamp((120 - e.clientY + r.top) / 70, -.6, 1.6);
+  f.curve = c; drawCurve(c); show();
+};
+$('curve').onpointerup = $('curve').onpointercancel = () => { if (handle !== null) { handle = null; draw(); settle(); } };
+for (const c of ['c1', 'c2', 'c3']) { $(c).oninput = e => { part()[slot(c)] = e.target.value.slice(1); show(); }; $(c).onchange = settle; }
+$('dir').onchange = e => change(() => part().direction = e.target.value);
+$('whole').onchange = e => change(() => part().whole = e.target.checked);
+$('zspeed').oninput = e => { part().zombie_speed = +e.target.value; draw(); show(); }; $('zspeed').onchange = settle;
+$('speed').oninput = () => { part().period_ms = period(spec()[part().kind]); draw(); show(); }; $('speed').onchange = settle;
+$('live').onclick = () => { live = !live; draw(); show(); };
+$('padd').onchange = e => { const v = e.target.value; e.target.value = ''; if (!v) return;
+  if (v.startsWith('ready:')) { const n = v.slice(6), x = READY[n]; if (!known().includes(n)) post({do:'save', name:n, look:x.look, quiet:true}); addProfile(n, x.program, n); }
+  else addProfile(v.replace(/\.exe$/i, ''), v); };
+$('pfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) addProfile(f.name.replace(/\.exe$/i, ''), f.name); };
+$('plist').onchange = e => { chosen = +e.target.value; openDefault(); draw(); };
+function openDefault() { sub = prof() ? prof().versions.findIndex(v => v.name == prof().default) : -1; }
+const versionName = (name, self) => { let n = name, i = 2; while (n == 'Main' || prof().versions.some(v => v != self && v.name.toLowerCase() == n.toLowerCase())) n = `${name} ${i++}`; return n; };
+$('akind').onchange = () => { $('avalue').value = ''; askKind(); };
+$('arec').onclick = () => listen(!$('arec').classList.contains('on'));
+$('ask').addEventListener('keydown', e => {
+  if (!$('arec').classList.contains('on')) { if (e.key == 'Enter' && e.target == $('avalue')) { e.preventDefault(); $('aok').click(); } return; }
+  e.preventDefault(); e.stopPropagation(); const n = codeName(e.code)?.replace(/^[lr](?=ctrl|shift|alt|win)/, ''); if (!n || e.repeat || pressed.includes(n)) return;
+  pressed.push(n); $('avalue').value = pressed.join('+');
+}, true);
+$('ask').addEventListener('keyup', e => { if ($('arec').classList.contains('on') && pressed.length) { e.preventDefault(); listen(false); $('aok').focus(); } }, true);
+$('ask').onclose = () => { asking = null; listen(false); }; $('ano').onclick = () => $('ask').close();
+$('aok').onclick = () => { const k = $('akind').value, v = k == 'text' ? $('avalue').value : $('avalue').value.trim(), hint = $('ask').querySelector('.hint');
+  if (!v) hint.textContent = 'Fill this in first.'; else if (k == 'keys' && macros.list.some(m => m.name == v)) hint.textContent = 'A macro has this name. Pick it in the list instead.';
+  else post({do:'action', value:k == 'keys' ? v : {[k]:v}}); };
+$('vlist').onchange = e => { sub = +e.target.value; draw(); };
+$('vadd').onclick = () => { const from = prof().versions[sub]; edit(() => { prof().versions.push({name:versionName(from ? from.name + ' copy' : 'Version 1'), theme:from?.theme || '', keys:structuredClone(from?.keys || {})}); sub = prof().versions.length - 1; }); $('vname').focus(); $('vname').select(); };
+$('vname').onchange = e => { const v = prof().versions[sub], n = e.target.value.trim(); e.target.blur(); if (v && n) edit(() => { const was = v.name; v.name = versionName(n, v); if (prof().default == was) prof().default = v.name; }); else draw(); };
+$('vdel').onclick = () => edit(() => { const [v] = prof().versions.splice(sub, 1); if (prof().default == v.name) prof().default = ''; sub = -1; });
+$('vdef').onclick = () => edit(() => prof().default = prof().versions[sub]?.name || '');
+$('pname').onchange = e => { const v = e.target.value.trim(); e.target.blur(); if (v) edit(() => prof().name = v); else draw(); };
+$('pprog').onchange = e => { const v = e.target.value.trim().split(/[\\/]/).at(-1).toLowerCase(); e.target.blur(); if (v) edit(() => prof().program = v.includes('.') ? v : v + '.exe'); else draw(); };
+$('ptheme').onchange = e => edit(() => openPart().theme = e.target.value);
+$('pback').onchange = e => edit(() => prof().background = e.target.checked);
+$('pdel').onclick = () => edit(() => { profiles.splice(chosen, 1); chosen = Math.max(0, chosen - 1); openDefault(); });
+$('pedit').onclick = () => post({do:'load', name:themeOf(), edit:true});
+$('done').onclick = () => stopEditing(true); $('drop').onclick = () => stopEditing(false);
+const wear = skin => { document.documentElement.dataset.skin = skin; $('skin').value = skin; };
+$('skin').onchange = e => { wear(e.target.value); post({do:'skin', name:e.target.value}); };
+$('run').onclick = () => post({do:'run'});
+const known = () => [...$('themes').options].slice(1).map(o => o.value);
+$('themes').onchange = e => e.target.value && post({do:'load', name:e.target.value});
+$('save').onclick = () => {
+  const name = $('name').value.trim(); if (!name) { fail('Type a name for the theme first'); $('name').focus(); return; }
+  const same = known().find(n => n.toLowerCase() == name.toLowerCase());
+  if (same && same != $('themes').value && !confirm(`Replace the saved theme "${same}"?`)) return;
+  post({do:'save', name:same || name, look:toLook()});
+};
+$('delete').onclick = () => { const name = $('themes').value; const used = profiles.filter(p => [p, ...p.versions].some(x => x.theme == name)).map(p => p.name).join(', ');
+  if (name && confirm(`Delete the saved theme "${name}"? This can't be undone.` + (used ? ` It is used by: ${used}.` : ''))) post({do:'delete', name}); };
+onkeydown = e => {
+  if (e.key == 'Escape') return letGo();
+  if (!e.ctrlKey || e.target.type == 'text') return;
+  const k = e.key.toLowerCase();
+  if (k == 'z' && !e.shiftKey) $('undo').click(); else if (k == 'y' || k == 'z') $('redo').click(); else if (k == 's') $(editing ? 'done' : 'save').click(); else return;
+  e.preventDefault();
+};
+let failing = 0;
+function fail(text) { $('error').textContent = text; clearTimeout(failing); failing = setTimeout(() => $('error').textContent = '', 8000); }
+
+// ---- the keyboard's own effects, only roughly as it draws them
+function effect(now) {
+  effectTimer = requestAnimationFrame(effect);
+  if (view == 'macro') return;
+  const own = view == 'profile' && peeked || doc, a = own.animation || doc.animation, t = now / a.period_ms, dim = (own.brightness ?? 100) / 100;
+  for (const k of keys) {
+    const x = (k.x + k.w / 2) / 24, y = (k.y + k.h / 2) / 7.5, r = Math.hypot(x - .5, (y - .5) * .3) * 2;
+    const at = {horizontal:x, 'horizontal-reverse':-x, vertical:y, 'vertical-reverse':-y, out:r, in:-r}[a.direction];
+    const level = a.kind == 'breathing' ? .5 - .5 * Math.cos(t * 2 * Math.PI) : a.kind == 'ripple' ? .12 : 1;
+    const c = a.kind == 'cycle' || (a.kind == 'wave' && k.name == 'logo') ? `hsl(${t * 360 % 360} 100% 50%)` : a.kind == 'wave' ? `hsl(${(t - at) * 360} 100% 50%)` : hex(a.color);
+    caps[k.name].style.setProperty('--c', `color-mix(in srgb, ${c} ${level * dim * 100}%, #000)`);
+  }
+}
+function playhead(ms) {
+  if (tab != 'timeline' || !playing) return;
+  const fs = doc.timeline.frames, n = fs.length, seq = fs.map((f, i) => [i, f.ms]);
+  if (doc.timeline.playback != 'loop') seq.pop();
+  if (doc.timeline.playback == 'ping-pong') for (let i = n - 1; i > 0; i--) seq.push([i, fs[i - 1].ms]);
+  const total = seq.reduce((s, x) => s + x[1], 0); let on = n - 1;
+  if (total && !(doc.timeline.playback == 'once' && ms >= total)) { let left = ms % total; for (const [i, d] of seq) { if (left < d) { on = i; break; } left -= d; } }
+  [...$('frames').children].forEach((b, i) => b.classList.toggle('on', i == on));
+}
+function host(m) {
+  if (m.type == 'frame') {
+    cancelAnimationFrame(effectTimer); effectTimer = 0;
+    light(m.colors);
+    playhead(m.ms);
+  } else if (m.type == 'builtin') { lastFrame = null; if (!effectTimer) effectTimer = requestAnimationFrame(effect); }
+  else if (m.type == 'status') {
+    $('rate').textContent = !m.running ? 'The keyboard program is not running' : view ? '' : tab == 'animation' ? 'Runs inside the keyboard. Preview is approximate.' : tab == 'mode' || playing ? `${m.rate} update${m.rate == 1 ? '' : 's'} a second, the keyboard's real pace` : '';
+    $('run').hidden = m.running;
+  } else if (m.type == 'start') {
+    keys = m.keys; wear(m.skin);
+    $('keys').replaceChildren(...keys.map(k => {
+      const e = caps[k.name] = el('div', {className:k.press ? 'key' : 'key off'}, el('i', {textContent:k.label})); e.dataset.name = k.name;
+      for (const [p, v] of [['left', k.x], ['top', k.y], ['width', k.w], ['height', k.h]]) e.style[p] = `calc(${v}*var(--u))`;
+      return e; }));
+    $('count').textContent = keys.length + ' LIGHTS';
+    $('hit').append(new Option('nothing', ''), ...keys.filter(k => k.press).map(k => new Option(k.label + (k.name.startsWith('num') ? ' (pad)' : ''), k.name))); $('hit').value = 'u';
+    fromLook(m.look); settled = snapshot(); draw(); show();
+  } else if (m.type == 'themes') {
+    const was = $('themes').value; $('themes').replaceChildren(new Option(m.names.length ? 'Open a theme…' : 'No saved themes yet', ''), ...m.names.map(n => new Option(n, n))); $('themes').value = m.names.includes(was) ? was : ''; $('delete').disabled = !$('themes').value;
+    if (view == 'profile') { draw(); peek(true); }
+  } else if (m.type == 'loaded' && m.edit) startEditing(m.name, m.look);
+  else if (m.type == 'loaded') { leave(); fromLook(m.look); restart = true; $('name').value = m.name; $('delete').disabled = false; draw(); show(); settle(); }
+  else if (m.type == 'saved' && m.quiet) { if (view == 'profile') { draw(); peek(true); } }
+  else if (m.type == 'saved') { $('themes').value = m.name; $('name').value = m.name; $('delete').disabled = false; }
+  else if (m.type == 'deleted') { $('name').value = ''; if (parts().some(p => p.theme == m.name)) edit(() => parts().forEach(p => { if (p.theme == m.name) p.theme = ''; })); }
+  else if (m.type == 'peek') peeked = m.look;
+  else if (m.type == 'theme') {            // someone else changed the usual theme
+    if (editing) { const now = JSON.stringify({doc, tab, frame, playing}); fromLook(m.look); editing.home = JSON.stringify({doc, tab, frame}); editing.look = toLook(); ({doc, tab, frame, playing} = JSON.parse(now)); }
+    else { fromLook(m.look); restart = true; draw(); show(); settle(); }
+  }
+  else if (m.type == 'programs') $('padd').replaceChildren(new Option('a running program…', ''), ...m.list.map(([p, t]) => new Option(`${p} – ${t.slice(0, 50)}`, p)), ...Object.keys(READY).map(n => new Option(`${n} (ready-made)`, 'ready:' + n)));
+  else if (m.type == 'profiles') { const was = [prof()?.name, prof()?.versions[sub]?.name]; profiles = (m.data.profiles || []).map(p => ({name:p.name || p.program, program:p.program, theme:p.theme || '', background:!!p.background, default:p.default || '', keys:p.keys || {}, versions:(p.versions || []).map(v => ({name:v.name, theme:v.theme || '', keys:v.keys || {}}))})); chosen = Math.max(0, profiles.findIndex(p => p.name == was[0])); sub = prof()?.name == was[0] ? prof().versions.findIndex(v => v.name == was[1]) : -1; if (prof()?.name != was[0]) openDefault(); savedProfiles = JSON.stringify(profileFile()); peekKey = ''; draw(); settle(); }
+  else if (m.type == 'macros') {
+    const was = macro()?.name; stopSlow(); other = m.keys; macros = {list:Object.entries(m.data.macros || {}).map(([name, x]) => ({name, repeat:x.repeat || 'once', jitter:x.jitter || 0, steps:x.steps.map(s => ({keys:s.keys || '', ms:s.ms || 33}))})), keys:m.data.keys || {}};
+    pick = Math.max(0, macros.list.findIndex(x => x.name == was)); savedMacros = JSON.stringify(macroFile()); const first = !ready; ready = true; savedProfiles = JSON.stringify(profileFile()); draw(); settle(); if (first) { past = []; buttons(); }
+  } else if (m.type == 'action') { if (asking) { const {done} = asking; $('ask').close(); done(m.value); } }
+  else if (m.type == 'error' && asking) $('ask').querySelector('.hint').textContent = m.text;
+  else if (m.type == 'error') fail(m.text);
+}
+post({do:'start'});
+</script>
+</html>

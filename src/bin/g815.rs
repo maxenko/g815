@@ -1,10 +1,12 @@
 //! Console companion to g815d.
+use g815::config::Config;
 use g815::keyboard::{CONSOLE_ID, Keyboard};
 use g815::{Result, service};
 
 const USAGE: &str = "g815 status            show what the keyboard is doing
 g815 brightness 0-100  set the keyboard's own brightness
 g815 test              run here, printing side-key actions without doing them
+g815 check             look for mistakes in the settings files
 g815 stop              stop g815d (or a test) and hand control back
 g815 restore           hand control back after a crash";
 
@@ -47,6 +49,13 @@ fn run(args: &[&str]) -> Result<()> {
             let mut kb = Keyboard::open(CONSOLE_ID)?;
             kb.set_brightness(n)?;
             println!("Brightness: {}%", kb.brightness()?);
+        }
+        ["check"] => {
+            let problems = Config::load(&service::config_path())?.problems;
+            if !problems.is_empty() {
+                return Err(problems.join("\nError: "));
+            }
+            println!("All settings are fine");
         }
         ["test"] => {
             service::Service::new(service::config_path(), true, |l| println!("{l}"))?.run()?

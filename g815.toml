@@ -1,5 +1,7 @@
 # Saved changes apply immediately while g815d is running.
 
+# Once you use G815 Designer, its theme.toml replaces [lights]. Delete that file
+# to come back to these colors.
 [lights]
 color = "e5ff00"      # every key, as RRGGBB
 brightness = 100      # 0-100
@@ -18,8 +20,10 @@ brightness = 100      # 0-100
 #   G1 = { open = "https://..." }        open a link, file or folder
 #   G1 = { run = ["notepad.exe"] }       start a program
 #   G1 = ["ctrl+c", { wait = 100 }, { text = "x" }]   a sequence
+#   G1 = { repeat = "held", steps = [{ keys = "a", ms = 17 }, { ms = 17 }] }   exact timing
 #   G1_hold = ...                        a second action, when held for hold_ms
 # MR works like a sixth key. [keys.all] applies wherever a bank has no entry.
+# G815 Designer keeps its macros in macros.toml, which goes before what is here.
 # F13-F24 are keys no keyboard has: bind them as hotkeys in any program.
 
 [keys]

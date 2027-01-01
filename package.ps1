@@ -5,9 +5,9 @@ Set-Location $PSScriptRoot
 $cargo = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
 $before = $env:CARGO_ENCODED_RUSTFLAGS
 $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=home", "--remap-path-prefix=$cargo=cargo", "--remap-path-prefix=$PSScriptRoot=g815" -join [char]0x1f
-try { cargo build --release --locked } finally { $env:CARGO_ENCODED_RUSTFLAGS = $before }
+try { cargo build --release --locked --workspace } finally { $env:CARGO_ENCODED_RUSTFLAGS = $before }
 if ($LASTEXITCODE) { throw 'build failed' }
-foreach ($exe in 'g815', 'g815d') {
+foreach ($exe in 'g815', 'g815d', 'g815-designer') {
     $bytes = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes("$PSScriptRoot\target\release\$exe.exe"))
     foreach ($path in $cargo, $env:USERPROFILE, $PSScriptRoot) {
         if ($bytes.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$exe.exe contains $path" }
@@ -19,12 +19,14 @@ $name = "g815-$($app.version)-windows-x64"
 $out = "dist\$name"
 if (Test-Path $out) { Remove-Item -Recurse $out }
 New-Item -ItemType Directory $out | Out-Null
-Copy-Item target\release\g815.exe, target\release\g815d.exe, g815.toml, install.ps1, switch-driver.ps1, README.md, LICENSE $out
+Copy-Item target\release\g815.exe, target\release\g815d.exe, target\release\g815-designer.exe, g815.toml, install.ps1, switch-driver.ps1, README.md, docs\AGENTS.md, LICENSE $out
 
-$used = cargo tree --prefix none --edges normal --locked --target x86_64-pc-windows-msvc --format '{p}' |
+$used = cargo tree --workspace --prefix none --edges normal --locked --target x86_64-pc-windows-msvc --format '{p}' |
     ForEach-Object { ($_ -split ' ')[0] } | Sort-Object -Unique
-$notices = foreach ($p in $meta.packages | Where-Object { $_.name -in $used -and $_.name -ne 'g815' } | Sort-Object name) {
+$notices = foreach ($p in $meta.packages | Where-Object { $_.name -in $used -and $_.name -notin 'g815', 'g815-designer' } | Sort-Object name) {
     $files = Get-ChildItem (Split-Path $p.manifest_path) -File | Where-Object Name -match '^(LICEN[CS]E|COPYING|NOTICE)'
+    # These crates leave their license in their repository.
+    if (-not $files -and $p.name -like 'webview2-com*') { $files = Get-Item licenses\webview2-com.txt }
     if (-not $files) { throw "No license file found for $($p.name)" }
     "==== $($p.name) $($p.version) ($($p.license)) ===="
     foreach ($f in $files) { "-- $($f.Name) --"; Get-Content $f.FullName -Raw }
