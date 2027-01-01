@@ -13,3 +13,5 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # Also catches missing license notices and folder names left in the programs.
+      - run: .\package.ps1

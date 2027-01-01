@@ -1,24 +1,23 @@
 //! The background program: no window, status in g815.log next to it.
 #![windows_subsystem = "windows"]
-use g815::service::{Service, config_path};
+use g815::service::{self, Service};
 use std::io::Write;
 
 fn main() {
-    let path = config_path();
-    let log_path = path.with_file_name("g815.log");
-    let mut file = None;
-    // Opened on the first message, so a second copy cannot clear the first one's log.
-    let log = move |line: &str| {
-        let file = file.get_or_insert_with(|| std::fs::File::create(&log_path).ok());
-        if let Some(f) = file {
+    // A second copy leaves quietly, without touching the first one's log.
+    if service::is_running() {
+        std::process::exit(1);
+    }
+    let path = service::config_path();
+    let mut file = std::fs::File::create(path.with_file_name("g815.log")).ok();
+    let mut log = move |line: &str| {
+        if let Some(f) = &mut file {
             let _ = writeln!(f, "{line}");
         }
     };
-    let Ok(mut service) = Service::new(path.clone(), false, log) else {
-        std::process::exit(1)
-    };
-    if let Err(e) = service.run() {
-        let _ = std::fs::write(path.with_file_name("g815.log"), format!("Stopped: {e}\n"));
+    let result = Service::new(path, false, &mut log).and_then(|mut service| service.run());
+    if let Err(e) = result {
+        log(&format!("Stopped: {e}"));
         std::process::exit(1);
     }
 }

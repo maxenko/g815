@@ -2,8 +2,8 @@
 //! keys that two steps share stay down in between.
 use crate::Result;
 use crate::input::{self, parse_chord};
-use crate::look::number;
-use crate::modes::Random;
+use crate::random::Random;
+use crate::values::number;
 use std::ptr::null;
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -90,6 +90,10 @@ impl Macro {
     }
 }
 
+/// A macro this far behind has missed its moment.
+const LATE: Duration = Duration::from_secs(1);
+
+/// A Windows event or timer, closed when no longer used.
 struct Handle(HANDLE);
 // Windows lets any thread use events and timers.
 unsafe impl Send for Handle {}
@@ -99,6 +103,13 @@ impl Drop for Handle {
     fn drop(&mut self) {
         unsafe { CloseHandle(self.0) };
     }
+}
+
+/// When a macro started, for keeping time. After the PC slept it is moved, so the
+/// macro goes on from there instead of rushing through everything it missed.
+fn on_time(start: Instant, until: Duration, now: Instant) -> Instant {
+    let late = (now - start).saturating_sub(until);
+    if late > LATE { start + late } else { start }
 }
 
 /// Wait until `until` after `start`, to well under a millisecond. False if
@@ -117,28 +128,35 @@ fn wait_until(start: Instant, until: Duration, timer: &Handle, cancel: &Handle) 
 
 /// A macro being played. Dropping it stops it and lets go of its keys.
 pub struct Runner {
+    pub played: Arc<Macro>,
+    /// Set to make the thread stop.
     cancel: Arc<Handle>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Runner {
+    /// Play a macro on a thread of its own.
     pub fn start(played: Arc<Macro>) -> Self {
         Self::with(played, input::change)
     }
 
     fn with(played: Arc<Macro>, change: impl FnMut(&[u16], &[u16]) + Send + 'static) -> Self {
         let cancel = Arc::new(Handle(unsafe { CreateEventW(null(), 1, 0, null()) }));
-        let stop = cancel.clone();
+        let (stop, steps) = (cancel.clone(), played.clone());
         let thread = std::thread::spawn(move || {
             let timer = Handle(unsafe {
                 SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
                 let precise = CREATE_WAITABLE_TIMER_HIGH_RESOLUTION;
                 CreateWaitableTimerExW(null(), null(), precise, TIMER_ALL_ACCESS)
             });
-            let start = Instant::now();
-            played.play(change, |until| wait_until(start, until, &timer, &stop));
+            let mut start = Instant::now();
+            steps.play(change, |until| {
+                start = on_time(start, until, Instant::now());
+                wait_until(start, until, &timer, &stop)
+            });
         });
         Self {
+            played,
             cancel,
             thread: Some(thread),
         }
@@ -198,6 +216,16 @@ mod tests {
         ];
         assert_eq!(changes, expected);
         assert_eq!(times, [17, 34, 51, 68, 85, 102, 119, 169]);
+    }
+
+    #[test]
+    fn a_macro_does_not_rush_after_sleep() {
+        let (start, until) = (Instant::now(), Duration::from_millis(500));
+        let (soon, hours) = (Duration::from_millis(900), Duration::from_secs(8 * 3600));
+        assert_eq!(on_time(start, until, start + soon), start);
+        // The next step is due now, and the ones after it at their usual pace.
+        let moved = on_time(start, until, start + hours);
+        assert_eq!(moved + until, start + hours);
     }
 
     #[test]

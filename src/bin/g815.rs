@@ -2,6 +2,8 @@
 use g815::config::Config;
 use g815::keyboard::{CONSOLE_ID, Keyboard};
 use g815::{Result, service};
+use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+use windows_sys::core::BOOL;
 
 const USAGE: &str = "g815 status            show what the keyboard is doing
 g815 brightness 0-100  set the keyboard's own brightness
@@ -9,6 +11,10 @@ g815 test              run here, printing side-key actions without doing them
 g815 check             look for mistakes in the settings files
 g815 stop              stop g815d (or a test) and hand control back
 g815 restore           hand control back after a crash";
+
+unsafe extern "system" fn stop_quietly(_: u32) -> BOOL {
+    service::stop().into()
+}
 
 fn run(args: &[&str]) -> Result<()> {
     match args {
@@ -58,6 +64,8 @@ fn run(args: &[&str]) -> Result<()> {
             println!("All settings are fine");
         }
         ["test"] => {
+            // Ctrl+C hands control back first, as `g815 stop` does.
+            unsafe { SetConsoleCtrlHandler(Some(stop_quietly), 1) };
             service::Service::new(service::config_path(), true, |l| println!("{l}"))?.run()?
         }
         ["stop"] if service::stop() => println!("Stopping"),

@@ -3,8 +3,9 @@
 Everything g815 does is set by plain TOML files in this folder. Saving a file
 applies it at once: `g815d` and an open G815 Designer window both notice. Edit only
 what you need, keep the rest, then run `g815.exe check` in this folder. It prints
-what is wrong, or `All settings are fine`. Until a mistake is fixed, the last good
-settings stay in use.
+what is wrong or ignored, or `All settings are fine`. Until a mistake is fixed, the
+last good settings stay in use, or the built-in ones if `g815d` has just started. A
+mistake in a saved theme only costs the profiles that use it: they show the usual theme.
 
 | File | What it sets |
 |---|---|
@@ -45,7 +46,7 @@ G5 = ["ctrl+c", { wait = 100 }, { text = "x" }]   # one after another
 
 ## Themes: theme.toml and themes/
 
-Colors are `RRGGBB`. `color` is every light, `[keys]` sets single ones over it, and
+Colors are `RRGGBB`. `color` is every light (white if left out), `[keys]` sets single ones over it, and
 `brightness` is 0 to 100.
 
 ```toml
@@ -65,25 +66,32 @@ Add at most one of these three to make it move.
 # file: themes/Keyboard effect.toml
 # Played by the keyboard itself. kind: breathing, cycle, wave, ripple.
 # direction (wave only): horizontal, horizontal-reverse, vertical,
-# vertical-reverse, out, in.
+# vertical-reverse, out, in. breathing and ripple also take a color.
+# period_ms: 50 to 60000.
 animation = { kind = "wave", period_ms = 4000, direction = "horizontal" }
 ```
 
 ```toml
 # file: themes/Mode.toml
-# kind: waves, chaos, battle, zombies, bounce, asteroids. color1 and color2 are not used by
-# chaos. direction (waves): up, down, both. whole (chaos): one color for all keys.
-# zombies and asteroids also take color3 (shots). For asteroids, color1 is the ship
-# and period_ms how long a rock takes to cross a key. zombies also takes zombie_speed, 5 to 100 percent of the
-# survivor's speed. Pressing any key during it drops a bullet on that key.
+# kind is one of these. All but chaos take color1 and color2.
+#   waves      direction: up, down, both. period_ms: one whole wave
+#   chaos      whole = true gives all keys the same color. period_ms: the average time
+#              between changes of a key, at least 2500, or 1500 with whole
+#   battle     color1 is the left army
+#   zombies    color1 is the survivor, color3 the bullets. zombie_speed: 5 to 100
+#              percent of the survivor's speed. Any key pressed gets a bullet
+#   bounce     color1 is the bouncing key
+#   asteroids  color1 is the ship, color3 its shots. period_ms: how long a rock takes
+#              to cross a key, 100 to 2000
+# period_ms is one step of the others. Outside asteroids it is 20 to 60000.
 mode = { kind = "battle", color1 = "0050ff", color2 = "ff3000", period_ms = 80 }
 ```
 
 ```toml
 # file: themes/Frames.toml
-# 1 to 200 frames. ms is the time until the next one. curve is how it gets there:
-# linear, ease-in, ease-out, ease-in-out, hold, or four numbers as in CSS
-# cubic-bezier. playback: loop, ping-pong, once.
+# 1 to 200 frames. ms is the time until the next one, 20 to 60000. curve is how it
+# gets there: linear, ease-in, ease-out, ease-in-out, hold, or four numbers as in CSS
+# cubic-bezier, with the second and fourth from -2 to 3. playback: loop, ping-pong, once.
 [timeline]
 playback = "loop"
 [[timeline.frames]]
@@ -105,8 +113,9 @@ keys that share one. Few colors, or few keys changing at once, look smoothest.
 Each step is the keys that are down and for how long. Keys in two steps running stay
 down in between. A step without `keys` is a pause. `repeat` is `once`, `held` (while
 the side key is down) or `toggle` (until it is pressed again). `jitter` makes each
-step up to that many percent longer or shorter, differently every time. A game at 60
-frames a second needs steps of at least 17 ms.
+step up to that many percent longer or shorter, differently every time, and is at most
+90. A macro has 1 to 500 steps, each of 5 to 60000 ms. A game at 60 frames a second
+needs steps of at least 17 ms.
 
 ```toml
 # file: macros.toml
@@ -127,9 +136,9 @@ G5 = "Quarter circle"
 ## Programs: profiles.toml
 
 A profile is on while its program is the window in front, or for as long as the
-program runs if `background` is true. `theme` is the name of a file in `themes`,
-without `.toml`. `keys` takes
-the same actions as `g815.toml`, and also the name of a macro (looked up first). Other
+program runs if `background` is true. `program` is a file name, without a folder.
+`theme` is the name of a file in `themes`, without `.toml`; the designer only shows
+names without dots. `keys` takes the same actions as `g815.toml`, and also the name of a macro (looked up first). Other
 side keys work as usual. Setting a key replaces its usual `_hold` action too.
 
 A profile can have `versions`, such as one per character. `default` names the one in

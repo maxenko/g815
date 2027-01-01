@@ -10,8 +10,11 @@ CPU time while idle, and about 1% of one core while it plays an animation.
 **G815 Designer**, a separate window, paints keys, makes animations and
 builds timed key sequences for the side keys.
 
+![G815 Designer painting a theme key by key](docs/images/keys.png)
+
 > **Status: early.** Tested on one wired G815 (`046D:C33F`, firmware U1
-> 31.02.0018) on Windows 11. Other keyboards are not supported.
+> 31.02.0018) with the US layout, on Windows 11. Other keyboards are not supported.
+> Keys that only other layouts have cannot be painted one by one yet.
 
 ## Install
 
@@ -42,6 +45,11 @@ make them.
 | Effects | The keyboard's own breathing, color cycle, rainbow wave and ripple |
 | Macros | Key sequences for the side keys, built step by step or recorded |
 | Profiles | A theme and side keys for a program, such as a game |
+
+| | |
+|---|---|
+| ![Frames: an animation drawn frame by frame](docs/images/frames.png) | ![Modes: a game of Asteroids on the keys](docs/images/asteroids.png) |
+| ![Macros: a full circle, step by step](docs/images/macros.png) | ![Profiles: a theme and side keys for a game](docs/images/profiles.png) |
 
 In the zombie chase, pressing a key drops a bullet there. The survivor fetches it and
 shoots the closest zombie. `g815d` listens for key presses only while the chase is
@@ -94,13 +102,14 @@ comes from the system's process list. No program is opened, read or changed.
 
 Settings, themes, macros and profiles are plain TOML files. An open designer shows
 changes to them within about half a second and does not overwrite them. The format is
-described in [AGENTS.md](docs/AGENTS.md), which is also installed beside the files, so
-an AI agent can set things up too. `g815.exe check` looks for mistakes.
+described in [AGENTS.md](https://github.com/maxenko/g815/blob/main/docs/AGENTS.md),
+which is also installed beside the files, so an AI agent can set things up too. `g815.exe check` looks for mistakes.
 
 ## Settings
 
 Edit `%LOCALAPPDATA%\g815\g815.toml`. Saving applies it at once. If there is a
-mistake, the last good settings stay and `g815.log` beside it says what is wrong.
+mistake, the last good settings stay and `g815.log` beside it says what is wrong. If
+`g815d` starts with a mistake in the file, it uses the built-in settings instead.
 
 ```toml
 [lights]
@@ -145,22 +154,83 @@ replace that driver with Windows' standard one:
 
 The program sends no command that writes onboard profiles or firmware. Apart from
 brightness, which the keyboard may remember, unplugging the keyboard undoes every
-change. It reads only the keyboard's vendor channel, which reports the side keys,
-not what you type. It makes no network connections, and the designer's page is
-built in and cannot load anything from the web.
+change. It reads the keyboard's vendor channel, which reports the side keys, not what
+you type. The one exception is the zombie chase: while that is playing, `g815d` also
+sees which keys are pressed, on any keyboard, and it neither stores nor logs them.
+g815 makes no network connections of its own, and the designer's page is built in and
+cannot load anything from the web.
+
+Side keys do nothing while the PC is locked.
 
 Limits: Windows blocks simulated keys from reaching programs that run as
-administrator. Key-press effects other than Ripple are not available.
+administrator. If such a window comes to the front while a side key holds down Ctrl,
+say, Ctrl can seem stuck until you tap it. Key-press effects other than Ripple are not available.
+
+## How it works
+
+There are three programs, and they only meet in the settings files:
+
+```mermaid
+flowchart LR
+    designer["G815 Designer"] <--> files[("TOML files")]
+    you["You, or an AI agent"] <--> files
+    files --> g815d["g815d, in the background"]
+    g815d <--> keyboard["G815 keyboard"]
+    g815d --> windows["Keys, text and programs"]
+    g815["g815, for the command line"] <--> keyboard
+```
+
+- **`g815d`** is the only one that sets the lights. It takes control from the profile
+  stored in the keyboard, then sleeps until a side key, a changed file, the next
+  frame of an animation or another window in front wakes it. When it stops, it hands
+  control back.
+- **G815 Designer** never talks to the keyboard. It edits the files, and `g815d`
+  notices. Its preview uses the same code, at the same pace, so it shows what the
+  keyboard will.
+- **`g815`** checks the files, shows what the keyboard is doing, sets its brightness
+  and stops `g815d`.
+
+The keyboard is driven over HID++, Logitech's own protocol, through the ordinary
+Windows driver. Nothing runs as administrator, and no driver is installed.
+
+### The code
+
+Everything but the window is in `src`, each part with a comment at the top on what it
+does. Modules only use those below them in this table.
+
+| Module | What it does |
+|---|---|
+| `service` | The background loop that ties the rest together |
+| `session` | Turns side-key presses into taps, holds and banks |
+| `config`, `profiles` | Read the settings files |
+| `player` | Decides which colors to show now |
+| `keyboard`, `hid` | What the G815 understands; the USB channel to it |
+| `look` | Reads a theme |
+| `timeline`, `modes/` | Frame-by-frame animation; the light shows, one file each |
+| `actions`, `macros`, `input` | What side keys do; timed sequences; sending keys to Windows |
+| `programs`, `presses` | Which program is in front; key presses, for the zombie chase |
+| `board`, `layout`, `values`, `random` | Where the keys are and which touch; colors, names and numbers; chance |
+
+`designer/src` is the window. `main.rs` passes messages between the page and the
+files, `themes.rs` reads and writes them without ever overwriting someone else's
+edit, and `page/` is the page itself: plain HTML, CSS and JavaScript, built into the
+program.
+
+**To add a light show**, start at the top of [src/modes/mod.rs](src/modes/mod.rs).
+**To add something side keys can do**, start at [src/actions.rs](src/actions.rs).
 
 ## Build
 
-Needs Rust with the MSVC toolchain.
+Needs Rust 1.92 or later with the MSVC toolchain, and the Windows SDK, which comes
+with Visual Studio's C++ build tools.
 
 | Task | Command |
 |---|---|
 | Build, then install | `cargo build --release --workspace`, then `.\install.ps1` |
+| Test, without a keyboard | `cargo test --workspace` |
 | Check on a real keyboard (run `g815 stop` first) | `.\check.ps1` |
 | Make the release zip | `.\package.ps1` |
+| Draw the icon again (Python, Pillow) | `python tools\icon.py` |
 | List a G815's HID++ features, read-only (Python) | `python tools\hidpp_features.py` |
 
 ## Credits

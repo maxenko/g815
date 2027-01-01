@@ -1,0 +1,311 @@
+/* How the designer looks: shared parts first, then each tab.
+   Type: one grotesque moved by width and weight, one machine face, one Japanese.
+   Color: lime means "on"; red means "wrong"; everything else is ink on field. */
+
+/* ---- Colors and sizes. --u is the size of one key. */
+:root {
+  color-scheme: light;
+  --field: #c8cac7;
+  --ink: #0d0d0e;
+  --dim: #3f4245;
+  --slab: #0d0d0e;
+  --chalk: #c8cac7;
+  --black: #0d0d0e;
+  --on: #e5ff00;
+  --wrong: #b41e00;
+  --grot: Bahnschrift, "Segoe UI", sans-serif;
+  --data: "OCR A Extended", Consolas, monospace;
+  --jp: "Yu Gothic", "Meiryo", sans-serif;
+  --m: 24px;
+  --u: min(calc((100vw - 150px) / 24), calc((100vh - 430px) / 7.5), 60px);
+  font: 400 14px/1.35 var(--grot);
+}
+:root[data-skin=charcoal] {
+  color-scheme: dark;
+  --field: #2b2d30;
+  --ink: #dfe1dd;
+  --dim: #abafb0;
+  --slab: #141517;
+}
+:root[data-skin=petrol] {
+  color-scheme: dark;
+  --field: #12383f;
+  --ink: #dbe5e1;
+  --dim: #9dbab9;
+  --slab: #061a1e;
+}
+
+/* ---- Controls used on every tab */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+  background: var(--field);
+  color: var(--ink);
+  user-select: none;
+}
+button, select, input { font: inherit; color: inherit; border-radius: 0; }
+button, select, input[type=text], input[type=number] {
+  height: 30px;
+  padding: 0 10px;
+  background: none;
+  border: 1.5px solid var(--ink);
+}
+select { background: var(--field); }
+button { font-weight: 600; font-stretch: 80%; white-space: nowrap; }
+button:hover:not(:disabled, [aria-pressed=true], [aria-selected=true]) {
+  background: var(--ink);
+  color: var(--field);
+}
+button:disabled { opacity: .35; }
+button[aria-pressed=true], button[aria-selected=true] { background: var(--on); color: var(--black); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+input[type=color] {
+  width: 46px;
+  height: 30px;
+  padding: 0;
+  background: none;
+  border: 1.5px solid var(--ink);
+}
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type=color]::-webkit-color-swatch { border: 0; border-radius: 0; }
+input[type=range] {
+  -webkit-appearance: none;
+  width: 190px;
+  height: 20px;
+  background: linear-gradient(var(--ink), var(--ink)) center/100% 1.5px no-repeat;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 20px;
+  background: var(--ink);
+}
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--ink); }
+input[type=number] { width: 84px; }
+label { display: inline-flex; gap: 8px; align-items: center; }
+label output { min-width: 62px; font: 13px var(--data); }
+
+section { flex: 1; min-height: 0; padding: 14px var(--m) 18px; overflow: auto; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 12px; }
+span.row { margin: 0; }
+.hint { max-width: 66ch; margin: 0 0 12px; color: var(--dim); }
+.row > .hint { margin: 0; }
+#error {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 8;
+  padding: 8px var(--m);
+  background: var(--wrong);
+  color: #fff;
+}
+#error:empty { display: none; }
+
+/* ---- Top of the window */
+header { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: flex-end; padding: 16px var(--m) 14px; }
+#mark { flex: none; height: 44px; }
+#tabs { display: flex; gap: 12px; margin-right: auto; }
+#tabs button {
+  height: auto;
+  padding: 0 4px;
+  border: 0;
+  font-size: 25px;
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: .95;
+  letter-spacing: -.02em;
+  text-align: left;
+  text-transform: uppercase;
+}
+#tabs button::before { content: attr(data-n); display: block; font: 11px/1.5 var(--data); letter-spacing: 0; }
+#file { display: flex; gap: 6px; align-items: center; }
+#name { width: 140px; }
+#themes { max-width: 150px; }
+
+/* ---- The keyboard. --c is the color a key shows. */
+main {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  align-items: center;
+  padding: 20px 0 8px;
+  background: var(--slab);
+  color: var(--chalk);
+}
+#spine {
+  justify-self: center;
+  color: var(--on);
+  font: 700 27px/1 var(--jp);
+  letter-spacing: .1em;
+  writing-mode: vertical-rl;
+}
+#board { justify-self: center; padding: 6px; touch-action: none; }
+#keys { position: relative; width: calc(24 * var(--u)); height: calc(7.5 * var(--u)); }
+.key { --c: #000; position: absolute; padding: calc(var(--u) * .04); }
+.key i {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: color-mix(in srgb, var(--c) 42%, #17181a);
+  border: 1.5px solid color-mix(in srgb, var(--c) 92%, #3a3d41);
+  color: color-mix(in srgb, var(--c) 80%, #a3a8ae);
+  font-size: calc(var(--u) * .3);
+  font-style: normal;
+  font-weight: 600;
+  font-stretch: 80%;
+}
+.paint .key { cursor: crosshair; }
+.paint .key:hover i { outline: 2px solid #fff; }
+.key:focus-visible { outline: none; }
+.key.drop i, .key:focus-visible i { outline: 3px solid #fff; }
+/* On the Macros tab the board shows which keys a step holds */
+.press .key { cursor: pointer; }
+.press .key.off { opacity: .3; cursor: default; }
+.press .key:not(.down) i { background: #1f2124; border-color: #484b50; color: #b4b8bb; }
+
+#info {
+  display: flex;
+  grid-column: 1/-1;
+  gap: 28px;
+  align-items: center;
+  min-height: 30px;
+  padding: 6px 52px 0;
+  font: 12px/1.4 var(--data);
+}
+#rate { margin-left: auto; }
+#skin { height: 26px; background: var(--slab); border-color: var(--chalk); font: 12px var(--data); }
+#run { background: var(--on); color: var(--black); }
+
+/* ---- Keys: paint colors */
+#hex { width: 84px; font-family: var(--data); font-size: 13px; }
+#swatches { display: flex; }
+.sw { width: 30px; margin-left: -1.5px; padding: 0; touch-action: none; }
+.sw:hover:not(:disabled) { z-index: 1; outline: 3px solid var(--ink); }
+#chip {
+  position: fixed;
+  z-index: 9;
+  width: 34px;
+  height: 34px;
+  margin: -17px;
+  border: 2px solid var(--chalk);
+  outline: 2px solid var(--black);
+  pointer-events: none;
+}
+
+/* ---- Frames */
+#p-frames { display: grid; grid-template-columns: minmax(0, 1fr) 480px; gap: 0 28px; }
+#frames { display: flex; gap: 6px; padding: 4px 4px 10px; overflow-x: auto; }
+.frame { flex: none; height: auto; padding: 5px; }
+.frame canvas { display: block; background: var(--slab); }
+.frame.on { background: var(--on); color: var(--black); }
+.frame span { display: flex; justify-content: space-between; margin-top: 4px; font: 12px var(--data); }
+#edit { display: flex; gap: 20px; align-items: flex-start; }
+#curve { flex: none; background: var(--slab); touch-action: none; }
+#curve circle { cursor: grab; }
+#curve circle:focus-visible { outline: none; stroke: #fff; stroke-width: 3; }
+
+/* ---- Modes and Effects */
+#kinds { display: flex; flex-wrap: wrap; gap: 0 16px; margin-bottom: 10px; }
+#kinds button {
+  height: auto;
+  margin-left: -6px;
+  padding: 0 6px 2px;
+  border: 0;
+  font-size: clamp(34px, 5.1vw, 76px);
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: .9;
+  letter-spacing: -.035em;
+  text-transform: uppercase;
+}
+
+/* ---- The side keys, on both Macros and Profiles */
+.sidekeys { display: grid; grid-template-columns: 34px repeat(6, 1fr); gap: 3px; margin-bottom: 10px; }
+.sidekeys > span { align-self: center; font: 13px var(--data); }
+
+/* ---- Macros */
+#p-macro { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 0 28px; }
+#p-macro input[type=number] { width: 72px; }
+#mname { width: 170px; }
+#jitter { width: 110px; }
+#record[aria-pressed=true] { background: var(--wrong); color: #fff; }
+#steps { display: flex; gap: 4px; min-height: 72px; padding: 4px 4px 10px; overflow-x: auto; }
+.step {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 54px;
+  height: 56px;
+  padding: 4px 8px;
+  font-size: 16px;
+}
+.step small { font: 12px var(--data); }
+#grid button { height: 32px; padding: 0 4px; overflow: hidden; font-size: 12px; text-overflow: ellipsis; }
+#grid .plain { color: var(--dim); font-weight: 400; }
+#grid .mine { background: var(--on); color: var(--black); }
+
+/* ---- Profiles */
+#p-profile { display: grid; grid-template-columns: minmax(0, 1fr) 620px; gap: 0 28px; }
+#pname, #pprog { width: 170px; }
+#vname { width: 150px; }
+#vlist { max-width: 190px; }
+#pgrid select { width: 100%; min-width: 0; padding: 0 2px; font-size: 12px; }
+#pgrid .set { background: var(--on); color: var(--black); }
+/* A file input cannot be styled, so its label is the button */
+.pick {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+  font-stretch: 80%;
+}
+.pick:hover { background: var(--ink); color: var(--field); }
+.pick:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+.pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+#editing {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 6px var(--m);
+  background: var(--on);
+  color: var(--black);
+  font-weight: 600;
+}
+#editing button { border-color: var(--black); }
+#editing button:hover { background: var(--black); color: var(--on); }
+
+#ask {
+  width: 520px;
+  max-width: calc(100vw - 40px);
+  margin: auto;
+  padding: 22px 26px;
+  background: var(--field);
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+}
+#ask::backdrop { background: rgb(0 0 0 / .6); }
+#ask h2 { margin: 0 0 14px; font-size: 20px; font-stretch: 75%; }
+#avalue { flex: 1; }
+#arec.on { background: var(--on); color: var(--black); }
+
+/* ---- Narrow windows: one column instead of two */
+@media (max-width: 1100px) {
+  #p-frames, #p-macro { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1250px) {
+  #p-profile { grid-template-columns: minmax(0, 1fr); }
+}

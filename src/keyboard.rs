@@ -1,20 +1,28 @@
 //! G815 features. Nothing here writes onboard profiles or firmware: apart from
 //! brightness, which the keyboard may remember, every change is in its RAM.
+//!
+//! The keyboard speaks Logitech's HID++ 2.0. It has numbered features, such as 0x8081
+//! for the color of each key, and each feature has numbered functions. A call names
+//! both: `hid.call(feature, function, parameters)`. The position of a feature differs
+//! between firmware versions, so [`Keyboard::open`] asks for it first.
 use crate::Result;
 use crate::hid::{Hid, Report};
-use crate::look::{Animation, Kind, Rgb};
+use crate::look::{Animation, Kind};
+use crate::values::Rgb;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::Duration;
 
 /// Who is calling, so the two programs never take each other's replies.
 pub const SERVICE_ID: u8 = 0x0B;
 pub const CONSOLE_ID: u8 = 0x0C;
+/// Who is in charge: the profiles stored in the keyboard, or this PC.
 const ONBOARD: u8 = 1;
 const HOST: u8 = 2;
+/// The two parts that can play one of the keyboard's own effects.
 const LOGO_ZONE: u8 = 0;
 const KEYS_ZONE: u8 = 1;
 const FIXED_COLOR: u8 = 1; // effect index, the same in both zones
-const IN_RAM: u8 = 1;
+const IN_RAM: u8 = 1; // forgotten when unplugged
 
 /// What was last sent, so an update can send only what changed.
 enum Shown {
@@ -91,6 +99,7 @@ fn zone_effects(a: &Animation) -> [(u8, u8, [u8; 10]); 2] {
 
 pub struct Keyboard {
     pub hid: Hid,
+    // Where each feature is on this keyboard.
     pub gkeys: u8,
     pub mkeys: u8,
     pub mr: u8,
@@ -98,6 +107,7 @@ pub struct Keyboard {
     brightness: u8,
     effects: u8,
     profiles: u8,
+    /// Every light it has.
     pub leds: Vec<u8>,
     shown: Option<Shown>,
     /// Per-key commands still to be sent for the colors in `shown`.
@@ -105,6 +115,7 @@ pub struct Keyboard {
 }
 
 impl Keyboard {
+    /// Find the keyboard, its features and its lights. Changes nothing yet.
     pub fn open(software_id: u8) -> Result<Self> {
         let mut hid = Hid::open(0x046D, 0xC33F, software_id)?;
         let mut find = |feature: u16| -> Result<u8> {
@@ -117,6 +128,7 @@ impl Keyboard {
         let (brightness, effects) = (find(0x8040)?, find(0x8071)?);
         let (per_key, profiles) = (find(0x8081)?, find(0x8100)?);
         let mut leds = Vec::new();
+        // The lights it has, as three pages of 112 bits.
         for page in 0..3u8 {
             let reply = hid.call(per_key, 0, &[0, page])?;
             for bit in 0..112usize {
@@ -141,6 +153,7 @@ impl Keyboard {
         })
     }
 
+    /// The keyboard's own brightness in percent, as set with its brightness key.
     pub fn brightness(&mut self) -> Result<u16> {
         let r = self.hid.call(self.brightness, 1, &[])?;
         Ok(u16::from_be_bytes([r[0], r[1]]))
@@ -152,19 +165,23 @@ impl Keyboard {
             .map(drop)
     }
 
+    /// Whether this PC is in charge, rather than the stored profiles.
     pub fn software_mode(&mut self) -> Result<bool> {
         Ok(self.hid.call(self.profiles, 2, &[])?[0] == HOST)
     }
 
+    /// Whether this PC sets the lights.
     pub fn software_lights(&mut self) -> Result<bool> {
         Ok(self.hid.call(self.effects, 5, &[0])?[1] != 0)
     }
 
+    /// Take control of the lights and the side keys.
     pub fn take(&mut self) -> Result<()> {
         self.shown = None;
         self.queue.clear();
         self.hid.call(self.profiles, 1, &[HOST])?;
         self.hid.call(self.effects, 5, &[1, 3, 6])?;
+        // G1-G5 now report to us instead of pressing F1-F5.
         self.hid.call(self.gkeys, 2, &[1]).map(drop)
     }
 
@@ -187,10 +204,12 @@ impl Keyboard {
         result
     }
 
+    /// Light M1, M2 or M3.
     pub fn light_bank(&mut self, bank: u8) -> Result<()> {
         self.hid.call(self.mkeys, 1, &[1 << (bank - 1)]).map(drop)
     }
 
+    /// Start one of the keyboard's own effects in a zone.
     fn zone(&mut self, zone: u8, effect: u8, settings: [u8; 10]) -> Result<()> {
         let mut params = [0; 13];
         params[..2].copy_from_slice(&[zone, effect]);

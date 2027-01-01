@@ -36,7 +36,7 @@ impl Skin {
     }
 }
 
-const SETTINGS_FILE: &str = "g815.toml";
+pub const SETTINGS_FILE: &str = "g815.toml";
 const FILES: [&str; 4] = [SETTINGS_FILE, THEME_FILE, MACRO_FILE, PROFILE_FILE];
 
 pub struct Themes {
@@ -45,7 +45,10 @@ pub struct Themes {
     seen: HashMap<&'static str, Option<String>>,
     /// Contents first noticed at the last look, maybe still being written.
     pending: HashMap<&'static str, Option<String>>,
+    /// The saved themes and when they changed.
     saved: Vec<(PathBuf, Option<SystemTime>)>,
+    /// Saved themes as this program last read or wrote them, by lower-case name.
+    opened: HashMap<String, String>,
 }
 
 /// What changed on disk without this program's doing.
@@ -102,6 +105,7 @@ impl Themes {
             seen: HashMap::new(),
             pending: HashMap::new(),
             saved: Vec::new(),
+            opened: HashMap::new(),
         };
         for file in FILES {
             themes.seen.insert(file, themes.disk(file).unwrap_or(None));
@@ -177,11 +181,6 @@ impl Themes {
         Ok(self.folder.join(THEME_FOLDER).join(format!("{name}.toml")))
     }
 
-    fn read(path: &Path) -> Result<toml::Table> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        text.parse().map_err(|e| format!("{}: {e}", path.display()))
-    }
-
     /// The window colors chosen last time.
     pub fn skin(&self) -> Option<Skin> {
         Skin::named(&std::fs::read_to_string(self.folder.join("designer.txt")).ok()?)
@@ -189,6 +188,11 @@ impl Themes {
 
     pub fn set_skin(&self, skin: Skin) -> Result<()> {
         write(&self.folder.join("designer.txt"), skin.name())
+    }
+
+    /// Whether there is a theme file, which replaces the settings' `[lights]`.
+    pub fn has_theme(&self) -> bool {
+        self.seen[THEME_FILE].is_some()
     }
 
     /// What the keyboard shows now: the theme, or the settings' `[lights]`.
@@ -273,20 +277,45 @@ impl Themes {
         names
     }
 
+    /// A saved theme. Once it is `opened` for editing, [`Self::save`] notices when
+    /// someone else has changed it since.
+    pub fn open(&mut self, name: &str) -> Result<Value> {
+        let (text, look) = self.read(name)?;
+        self.opened.insert(name.to_lowercase(), text);
+        Ok(look)
+    }
+
+    /// A saved theme, only to look at.
     pub fn load(&self, name: &str) -> Result<Value> {
+        Ok(self.read(name)?.1)
+    }
+
+    fn read(&self, name: &str) -> Result<(String, Value)> {
         let path = self.file(name)?;
         if !path.exists() {
             return Err(format!("There is no saved theme named {name}"));
         }
-        let table = Self::read(&path)?;
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
+        let table: toml::Table = text.parse().map_err(|e| format!("{name}: {e}"))?;
         Look::from_table(&table).map_err(|e| format!("{name}: {e}"))?;
-        to_json(&table)
+        Ok((text, to_json(&table)?))
     }
 
-    pub fn save(&self, name: &str, look: &Value) -> Result<()> {
+    /// Save a theme. False, without saving, if someone else has changed it since it
+    /// was opened or saved here; `force` replaces it even so.
+    pub fn save(&mut self, name: &str, look: &Value, force: bool) -> Result<bool> {
         let path = self.file(name)?;
+        let text = to_toml(look)?.0;
+        if let Some(known) = self.opened.get(&name.to_lowercase())
+            && !force
+            && std::fs::read_to_string(&path).is_ok_and(|now| now != *known)
+        {
+            return Ok(false);
+        }
         std::fs::create_dir_all(self.folder.join(THEME_FOLDER)).map_err(|e| e.to_string())?;
-        write(&path, &to_toml(look)?.0)
+        write(&path, &text)?;
+        self.opened.insert(name.to_lowercase(), text);
+        Ok(true)
     }
 
     pub fn delete(&self, name: &str) -> Result<()> {
@@ -307,12 +336,16 @@ mod tests {
             "timeline": {"playback": "loop", "frames": [
                 {"color": "000000", "ms": 300, "curve": [0.3, 1.5, 0.6, 1]},
                 {"color": "ffffff", "keys": {"w": "0000ff"}, "ms": 200, "curve": "hold"}]}});
-        themes.save("My theme", &look).unwrap();
+        assert!(themes.save("My theme", &look, false).unwrap());
         assert_eq!(themes.load("My theme").unwrap(), look);
         assert_eq!(themes.list(), ["My theme"]);
-        assert!(themes.save("Bad", &json!({"color": "nope"})).is_err());
+        assert!(
+            themes
+                .save("Bad", &json!({"color": "nope"}), false)
+                .is_err()
+        );
         for name in ["", "..", "a/b", "a\\b", "c:x", " a", "NUL", "com1"] {
-            assert!(themes.save(name, &look).is_err(), "{name}");
+            assert!(themes.save(name, &look, false).is_err(), "{name}");
         }
         assert!(themes.current().unwrap().is_none() && themes.skin().is_none());
         for (skin, name, _) in Skin::ALL {
@@ -376,6 +409,16 @@ mod tests {
                 .unwrap()
                 .contains("agent")
         );
+
+        // A saved theme that someone changes while it is open here.
+        put("themes/Mine.toml", "color = 'ff0000'");
+        themes.open("Mine").unwrap();
+        put("themes/Mine.toml", "color = '0000ff'");
+        let look = json!({"color": "00ff00"});
+        assert_eq!(themes.save("mine", &look, false), Ok(false));
+        assert_eq!(themes.load("Mine").unwrap()["color"], "0000ff");
+        assert_eq!(themes.save("Mine", &look, true), Ok(true));
+        assert_eq!(themes.save("Mine", &look, false), Ok(true));
 
         put(MACRO_FILE, "[macros.x]\nsteps = [{ keys = 'nope' }]");
         put("themes/New.toml", "color = 'ffffff'");

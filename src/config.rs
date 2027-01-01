@@ -1,87 +1,19 @@
-//! g815.toml: lights and side-key actions.
-use crate::input::parse_chord;
-use crate::look::{Look, bank_number, number, table};
+//! Everything the settings files say, put together: g815.toml, the designer's theme,
+//! the macros and the profiles.
+use crate::Result;
+use crate::actions::{Action, Actions, action, read_side_keys};
+use crate::look::Look;
 use crate::macros::Macro;
 use crate::profiles::{self, Profile};
-use crate::{Result, input, wide};
+use crate::values::{number, table, unknown_names};
 use std::collections::HashMap;
 use std::path::Path;
-use std::ptr::{null, null_mut};
 use std::sync::Arc;
 use std::time::Duration;
-use toml::{Table, Value};
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Step {
-    Keys(Vec<u16>),
-    Text(String),
-    Open(String),
-    Run(Vec<String>),
-    Wait(u64),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Action {
-    /// A lone chord, held down for as long as the side key is.
-    Chord(Vec<u16>),
-    Steps(Vec<Step>),
-    /// Key presses with exact timing. The service plays these, so it can stop them.
-    Macro(Arc<Macro>),
-}
-
-impl From<Arc<Macro>> for Action {
-    fn from(played: Arc<Macro>) -> Self {
-        Action::Macro(played)
-    }
-}
-
-impl Action {
-    /// Carry out the whole action, on its own thread so waits block nothing.
-    pub fn perform(self) {
-        let steps = match self {
-            Action::Chord(keys) => vec![Step::Keys(keys)],
-            Action::Steps(steps) => steps,
-            Action::Macro(_) => return,
-        };
-        std::thread::spawn(move || steps.into_iter().for_each(perform));
-    }
-}
-
-fn perform(step: Step) {
-    match step {
-        Step::Keys(keys) => {
-            input::down(&keys);
-            input::up(&keys);
-        }
-        Step::Text(text) => input::type_text(&text),
-        Step::Wait(ms) => std::thread::sleep(Duration::from_millis(ms)),
-        Step::Run(command) => {
-            let _ = std::process::Command::new(&command[0])
-                .args(&command[1..])
-                .spawn();
-        }
-        Step::Open(target) => unsafe {
-            use windows_sys::Win32::UI::{
-                Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL,
-            };
-            ShellExecuteW(
-                null_mut(),
-                null(),
-                wide(&target).as_ptr(),
-                null(),
-                null(),
-                SW_SHOWNORMAL,
-            );
-        },
-    }
-}
-
-/// Side-key actions by bank and key. Bank 0 is every bank.
-pub type Actions = HashMap<(u8, String), Action>;
-
-pub(crate) const SIDE_KEYS: [&str; 6] = ["G1", "G2", "G3", "G4", "G5", "MR"];
+use toml::Table;
 
 pub struct Config {
+    /// How long a side key is held before its hold action.
     pub hold: Duration,
     /// The usual theme.
     pub base: Look,
@@ -119,47 +51,18 @@ fn read(path: &Path) -> Result<String> {
     }
 }
 
-fn step(value: &Value) -> Result<Step> {
-    let bad = || format!("unknown action {value}");
-    if let Some(chord) = value.as_str() {
-        return parse_chord(chord).map(Step::Keys);
-    }
-    let table = value.as_table().filter(|t| t.len() == 1).ok_or_else(bad)?;
-    let (kind, v) = table.iter().next().unwrap();
-    match (kind.as_str(), v) {
-        ("text", Value::String(s)) => Ok(Step::Text(s.clone())),
-        ("open", Value::String(s)) => Ok(Step::Open(s.clone())),
-        ("wait", Value::Integer(ms)) => u64::try_from(*ms).map(Step::Wait).map_err(|_| bad()),
-        ("run", Value::Array(args)) if !args.is_empty() => args
-            .iter()
-            .map(|a| a.as_str().map(String::from))
-            .collect::<Option<_>>()
-            .map(Step::Run)
-            .ok_or_else(bad),
-        _ => Err(bad()),
-    }
-}
-
-pub(crate) fn action(value: &Value) -> Result<Action> {
-    match value {
-        Value::String(chord) => parse_chord(chord).map(Action::Chord),
-        Value::Array(steps) => steps
-            .iter()
-            .map(step)
-            .collect::<Result<_>>()
-            .map(Action::Steps),
-        Value::Table(t) if t.contains_key("steps") => Ok(Action::Macro(Arc::new(Macro::parse(t)?))),
-        _ => Ok(Action::Steps(vec![step(value)?])),
-    }
-}
-
 impl Config {
+    /// Read g815.toml at this path and the other files beside it.
     pub fn load(path: &Path) -> Result<Self> {
         let mut config = Self::parse(&read(path)?)?;
         let theme = path.with_file_name(THEME_FILE);
         if theme.exists() {
-            config.base =
-                Look::parse(&read(&theme)?).map_err(|e| format!("{}: {e}", theme.display()))?;
+            let name = theme.display();
+            let text = read(&theme)?;
+            config.base = Look::parse(&text).map_err(|e| format!("{name}: {e}"))?;
+            let unknown = unknown_names(&text.parse().unwrap_or_default(), &Look::NAMES);
+            let unknown = unknown.iter().map(|u| format!("{THEME_FILE}: {u}"));
+            config.problems.extend(unknown);
         }
         let macros = path.with_file_name(MACRO_FILE);
         if macros.exists() {
@@ -205,41 +108,25 @@ impl Config {
             let parsed = Macro::parse(t).map_err(|e| format!("{name}: {e}"))?;
             self.macros.insert(name.clone(), Arc::new(parsed));
         }
-        let keys = table(&root, "keys")?;
-        for bank in keys.keys() {
-            for (key, name) in &table(&keys, bank)? {
-                if !SIDE_KEYS.contains(&key.as_str()) {
-                    return Err(format!("unknown side key {key:?}"));
-                }
-                let found = name.as_str().and_then(|n| self.macros.get(n));
-                let found = found.ok_or_else(|| format!("there is no macro {name}"))?;
-                let place = (bank_number(bank)?, key.clone());
-                self.actions.insert(place, found.clone().into());
-            }
-        }
+        let played = read_side_keys(&table(&root, "keys")?, |_, name| {
+            let found = name.as_str().and_then(|n| self.macros.get(n));
+            let found = found.ok_or_else(|| format!("there is no macro {name}"))?;
+            Ok(Some(found.clone().into()))
+        })?;
+        self.actions.extend(played);
         Ok(())
     }
 
+    /// Read the contents of g815.toml alone.
     pub fn parse(text: &str) -> Result<Self> {
         let root: Table = text.parse().map_err(|e| format!("{e}"))?;
         let base = Look::from_table(&table(&root, "lights")?)?;
         let mut keys = table(&root, "keys")?;
         let hold = Duration::from_millis(number(&keys, "hold_ms", 350)? as u64);
         keys.remove("hold_ms");
-        let mut actions = HashMap::new();
-        for bank in keys.keys() {
-            for (name, value) in &table(&keys, bank)? {
-                let key = name.strip_suffix("_hold").unwrap_or(name);
-                if !SIDE_KEYS.contains(&key) {
-                    return Err(format!("unknown side key {name:?}"));
-                }
-                let action = action(value)?;
-                if key != name && matches!(action, Action::Macro(_)) {
-                    return Err(format!("{name}: a macro cannot be a hold action"));
-                }
-                actions.insert((bank_number(bank)?, name.clone()), action);
-            }
-        }
+        let actions = read_side_keys(&keys, |_, value| action(value).map(Some))?;
+        let mut problems = unknown_names(&root, &["lights", "keys"]);
+        problems.extend(unknown_names(&table(&root, "lights")?, &Look::NAMES));
         Ok(Self {
             hold,
             base,
@@ -247,10 +134,12 @@ impl Config {
             macros: HashMap::new(),
             profiles: Vec::new(),
             profile: None,
-            problems: Vec::new(),
+            problems,
         })
     }
 
+    /// What a side key does. A profile goes before the usual keys, and in each of
+    /// them the bank itself goes before what is set for every bank.
     pub fn action(&self, bank: u8, name: &str) -> Option<&Action> {
         let profile = self.profile.and_then(|p| self.profiles.get(p));
         // A profile that sets a key replaces its usual hold action too.

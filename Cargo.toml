@@ -5,6 +5,8 @@ members = ["designer"]
 name = "g815"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.92"
+repository = "https://github.com/maxenko/g815"
 description = "Lights and side keys for the Logitech G815 on Windows, without G HUB"
 license = "MIT"
 readme = "README.md"
@@ -21,8 +23,10 @@ features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    "Win32_System_Console",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_IO",
+    "Win32_System_StationsAndDesktops",
     "Win32_System_Threading",
     "Win32_UI_Accessibility",
     "Win32_UI_Input",

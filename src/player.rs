@@ -1,7 +1,9 @@
 //! Plays a look: the one place that decides what is shown when. The background
 //! program and the designer's preview both use it.
-use crate::look::{Animation, Look, Rgb};
-use crate::modes::{Random, Show};
+use crate::look::{Animation, Look};
+use crate::modes::Show;
+use crate::random::Random;
+use crate::values::Rgb;
 use std::collections::BTreeMap;
 use std::time::Duration;
 

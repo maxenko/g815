@@ -1,5 +1,6 @@
 # Hardware check of the release build: bad settings at startup, single instance,
 # status calls while running, reload, idle cost, stop. Stop any running copy first.
+if (Get-Process g815d -ErrorAction SilentlyContinue) { throw 'Stop the running copy first: g815 stop' }
 $d = Join-Path $PSScriptRoot 'target\release'
 Copy-Item "$PSScriptRoot\g815.toml" "$d\g815.toml"
 $good = [IO.File]::ReadAllText("$d\g815.toml")

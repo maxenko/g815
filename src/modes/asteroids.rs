@@ -1,9 +1,9 @@
 //! Asteroids that plays itself: a ship dodges the rocks that drift in from every side
 //! and shoots them, big ones into two small ones.
-use crate::bullets::{Bullets, FIELD, FRAME, Point, Target, covered, minus, plus, towards};
-use crate::look::Rgb;
-use crate::modes::{BLACK, Board, Random};
-use crate::timeline::mix;
+use super::bullets::{Bullets, FIELD, FRAME, Point, Target, covered, minus, plus, towards};
+use crate::board::Board;
+use crate::random::Random;
+use crate::values::{BLACK, Rgb, mix};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::time::Duration;
 
@@ -13,6 +13,7 @@ const RELOAD: Duration = Duration::from_secs(1);
 const ROOM: [(f64, f64); 2] = [(2.5, 15.5), (2.5, 6.8)];
 /// The middle of the G key.
 const HOME: Point = (7.75, 5.0);
+/// How wide rocks are, in keys.
 const BIG: f64 = 2.0;
 const SMALL: f64 = 1.0;
 /// Speeds as a multiple of the usual speed of a rock.
@@ -33,13 +34,18 @@ struct Rock {
     at: Point,
     speed: Point,
     size: f64,
+    /// When it can be seen. A half only after its rock has visibly broken.
+    from: Duration,
 }
 
+/// Something breaking up.
 struct Burst {
     at: Point,
+    /// A moment ahead, until the shot is seen to arrive.
     when: Duration,
-    /// How big it gets.
+    /// The width of what broke, and of the burst when it ends.
     size: f64,
+    end: f64,
     ship: bool,
 }
 
@@ -48,7 +54,9 @@ pub struct Asteroids {
     speed: Point,
     /// Where the nose points, in radians.
     heading: f64,
+    /// When the ship was hit.
     lost: Option<Duration>,
+    /// When it last shot.
     fired: Option<Duration>,
     rocks: Vec<Rock>,
     shots: Bullets,
@@ -56,6 +64,7 @@ pub struct Asteroids {
     /// Seconds until the next rock.
     next: f64,
     hits: u32,
+    /// Rocks so far, which also numbers them.
     born: u32,
     /// The usual speed of a rock, in keys a second.
     pace: f64,
@@ -108,7 +117,7 @@ impl Asteroids {
         self.next -= dt;
         if self.next <= 0.0 {
             self.next = (ARRIVALS[0] - ARRIVALS[1] * f64::from(self.hits)).max(ARRIVALS[2]);
-            self.arrive(random);
+            self.arrive(random, now);
         }
         self.break_rocks(random, now);
         if let Some(lost) = self.lost {
@@ -132,13 +141,14 @@ impl Asteroids {
             self.bursts.push(Burst {
                 at: self.ship,
                 when: now,
-                size: 7.0,
+                size: 0.0,
+                end: 7.0,
                 ship: true,
             });
         }
     }
 
-    fn add(&mut self, at: Point, speed: Point, size: f64) {
+    fn add(&mut self, at: Point, speed: Point, size: f64, from: Duration) {
         let id = self.born;
         self.born += 1;
         self.rocks.push(Rock {
@@ -146,11 +156,12 @@ impl Asteroids {
             at,
             speed,
             size,
+            from,
         });
     }
 
     /// A rock just outside one of the sides, flying in at any angle.
-    fn arrive(&mut self, random: &mut Random) {
+    fn arrive(&mut self, random: &mut Random, now: Duration) {
         let mut part = || random.below(1001) as f64 / 1000.0;
         let size = if part() < 0.65 { BIG } else { SMALL };
         let (along, turn, fast) = (part(), (part() - 0.5) * 2.2, 0.6 + 0.8 * part());
@@ -165,9 +176,10 @@ impl Asteroids {
             _ => ((along * FIELD.0, FIELD.1 + off), 3.0 * quarter),
         };
         let speed = towards(inward + turn, self.pace * fast * harder);
-        self.add(at, speed, size);
+        self.add(at, speed, size, now);
     }
 
+    /// Move the shots, and break what they hit.
     fn break_rocks(&mut self, random: &mut Random, now: Duration) {
         let targets = self.rocks.iter().map(Rock::target).collect();
         for (id, when) in self.shots.fly(targets, now, FRAME) {
@@ -176,11 +188,11 @@ impl Asteroids {
             };
             let rock = self.rocks.swap_remove(hit);
             self.hits += 1;
-            let size = rock.size + 2.0;
             self.bursts.push(Burst {
                 at: rock.at,
                 when,
-                size,
+                size: rock.size,
+                end: rock.size + 2.0,
                 ship: false,
             });
             if rock.size == BIG {
@@ -190,55 +202,45 @@ impl Asteroids {
                 for side in [-1.0, 1.0] {
                     let turn = side * (0.5 + random.below(70) as f64 / 100.0);
                     let speed = towards(angle + turn, fast);
-                    self.add(plus(rock.at, speed, 0.5 / fast), speed, SMALL);
+                    self.add(plus(rock.at, speed, 0.5 / fast), speed, SMALL, when);
                 }
             }
         }
     }
 
-    /// Try every direction in the mind, and take the one that stays clear of rocks.
+    /// Imagine going in every direction, and take the one that stays clear of rocks.
     fn steer(&mut self, dt: f64) {
-        let pace = self.pace;
-        let (top, push) = (pace * SHIP, pace * SHIP * 3.0);
-        let fly = |(at, speed): (Point, Point), thrust: Point, dt: f64| {
-            let mut speed = plus((speed.0 * (1.0 - dt), speed.1 * (1.0 - dt)), thrust, dt);
-            let fast = speed.0.hypot(speed.1);
-            if fast > top {
-                speed = (speed.0 * top / fast, speed.1 * top / fast);
-            }
-            let mut at = plus(at, speed, dt);
-            for (p, v, (low, high)) in [
-                (&mut at.0, &mut speed.0, ROOM[0]),
-                (&mut at.1, &mut speed.1, ROOM[1]),
-            ] {
-                if *p < low || *p > high {
-                    *p = p.clamp(low, high);
-                    *v = 0.0;
+        let ship = (self.ship, self.speed);
+        let push = self.pace * SHIP * 3.0;
+        let around = (0..16).map(|i| towards(f64::from(i) * TAU / 16.0, push));
+        let ways = around.chain([(0.0, 0.0)]).map(|way| (self.worth(way), way));
+        let best = ways.max_by(|a, b| a.0.total_cmp(&b.0));
+        let way = best.map_or((0.0, 0.0), |(_, way)| way);
+        (self.ship, self.speed) = glide(ship, way, self.pace * SHIP, dt);
+    }
+
+    /// How good it is to keep pushing this way, for as long as a usual rock takes to
+    /// cross six keys: clear of rocks first, then close to home, then at rest.
+    fn worth(&self, thrust: Point) -> f64 {
+        let mut ship = (self.ship, self.speed);
+        let mut clear = f64::MAX;
+        for i in 1..=15 {
+            ship = glide(ship, thrust, self.pace * SHIP, 0.4 / self.pace);
+            let after = f64::from(i) * 0.4 / self.pace;
+            for rock in &self.rocks {
+                let at = plus(rock.at, rock.speed, after);
+                let space = Target {
+                    at,
+                    ..rock.target()
                 }
+                .gap(ship.0)
+                    - 0.25;
+                // What is near in time matters more.
+                clear = clear.min(space + f64::from(i) * 0.08);
             }
-            (at, speed)
-        };
-        let worth = |thrust: Point| {
-            let mut ship = (self.ship, self.speed);
-            let mut clear = f64::MAX;
-            // Look about six rock lengths ahead.
-            for i in 1..=15 {
-                ship = fly(ship, thrust, 0.4 / pace);
-                let after = f64::from(i) * 0.4 / pace;
-                for r in &self.rocks {
-                    // Nearer in time matters more.
-                    let at = plus(r.at, r.speed, after);
-                    let space = Target { at, ..r.target() }.gap(ship.0) - 0.25;
-                    clear = clear.min(space + f64::from(i) * 0.08);
-                }
-            }
-            let home = minus(ship.0, HOME);
-            clear.min(2.0) * 10.0 - home.0.hypot(home.1) * 0.5 - thrust.0.hypot(thrust.1) * 0.02
-        };
-        let ways = (0..16).map(|i| towards(f64::from(i) * TAU / 16.0, push));
-        let ways = ways.chain([(0.0, 0.0)]);
-        let best = ways.max_by(|a, b| worth(*a).total_cmp(&worth(*b)));
-        (self.ship, self.speed) = fly((self.ship, self.speed), best.unwrap_or_default(), dt);
+        }
+        let home = minus(ship.0, HOME);
+        clear.min(2.0) * 10.0 - home.0.hypot(home.1) * 0.5 - thrust.0.hypot(thrust.1) * 0.02
     }
 
     /// Turn to where a rock will be when a shot gets there, and fire.
@@ -265,10 +267,15 @@ impl Asteroids {
                 *key = mix(*key, color, step(level));
             }
         };
-        for r in &self.rocks {
+        for r in self.rocks.iter().filter(|r| r.from <= now) {
             draw(solid(board, r.at, r.size), colors[1]);
         }
-        for b in self.bursts.iter().filter(|b| b.when <= now) {
+        for b in &self.bursts {
+            if b.when > now {
+                // The shot is still on its way, so the rock is still whole.
+                draw(solid(board, b.at, b.size), colors[1]);
+                continue;
+            }
             let length = if b.ship { BURST * 2 } else { BURST };
             let along = ((now - b.when).as_secs_f64() / length.as_secs_f64()).min(1.0);
             // Rocks break with a flash of the shot's color.
@@ -277,7 +284,7 @@ impl Asteroids {
             } else {
                 mix(shot, colors[1], along)
             };
-            let mut levels = solid(board, b.at, 1.0 + (b.size - 1.0) * along);
+            let mut levels = solid(board, b.at, 1.0 + (b.end - 1.0) * along);
             levels.iter_mut().for_each(|l| *l *= (1.0 - along).powi(2));
             draw(levels, light);
         }
@@ -289,6 +296,27 @@ impl Asteroids {
         }
         all
     }
+}
+
+/// Where a ship is, and how fast it goes, after pushing one way for a while. `top` is
+/// its top speed. It slows down by itself and stops at the edges of its room.
+fn glide((at, speed): (Point, Point), thrust: Point, top: f64, dt: f64) -> (Point, Point) {
+    let mut speed = plus((speed.0 * (1.0 - dt), speed.1 * (1.0 - dt)), thrust, dt);
+    let fast = speed.0.hypot(speed.1);
+    if fast > top {
+        speed = (speed.0 * top / fast, speed.1 * top / fast);
+    }
+    let mut at = plus(at, speed, dt);
+    for (place, speed, (low, high)) in [
+        (&mut at.0, &mut speed.0, ROOM[0]),
+        (&mut at.1, &mut speed.1, ROOM[1]),
+    ] {
+        if *place < low || *place > high {
+            *place = place.clamp(low, high);
+            *speed = 0.0;
+        }
+    }
+    (at, speed)
 }
 
 /// How much something lights each key. Between keys its light is split, so it is
@@ -362,9 +390,56 @@ mod tests {
                 ROOM[0].0 + f64::from(x) / 5.0,
                 ROOM[1].0 + f64::from(y) / 5.0,
             );
-            let all = game.colors(&board, &[[255; 3]; 2], BLACK, FRAME);
-            let lit: Vec<&Rgb> = all.iter().filter(|c| **c != BLACK).collect();
-            assert_eq!(lit, [&[255; 3]]);
+            // Even with a rock, a burst and a shot right on top of it.
+            game.rocks.clear();
+            game.add(game.ship, (1.0, 0.0), BIG, Duration::ZERO);
+            game.bursts = vec![Burst {
+                at: game.ship,
+                when: Duration::ZERO,
+                size: BIG,
+                end: 4.0,
+                ship: false,
+            }];
+            let aim = game.shots.aim((0.0, 0.0), &[game.rocks[0].target()]);
+            game.shots = Bullets::new(10.0);
+            game.shots.fire(game.ship, &aim.unwrap());
+            game.shots.fly(Vec::new(), Duration::ZERO, FRAME);
+            let all = game.colors(&board, &[[255; 3], [192, 120, 0]], [0, 80, 255], FRAME);
+            assert_eq!(all.iter().filter(|c| **c == [255; 3]).count(), 1);
+            assert!(all.iter().filter(|c| **c != BLACK).count() > 1);
+        }
+    }
+
+    #[test]
+    fn a_rock_stays_whole_until_the_shot_arrives() {
+        let board = Board::new();
+        let mut game = Asteroids::new(2.9);
+        game.lost = Some(Duration::ZERO); // no ship in the way
+        game.add((12.0, 4.0), (0.0, 0.0), BIG, Duration::ZERO);
+        let aim = game.shots.aim((8.0, 4.0), &[game.rocks[0].target()]);
+        game.shots.fire((8.0, 4.0), &aim.unwrap());
+        let (brown, mut step) = ([192, 120, 0], 0);
+        while game.hits == 0 {
+            game.break_rocks(&mut Random::from(1), FRAME * step);
+            step += 1;
+        }
+        let hit = game.bursts[0].when;
+        let under = board.closest((12.0, 4.0));
+        let color = |now| game.colors(&board, &[[255; 3], brown], [0, 80, 255], now)[under];
+        assert!(hit > FRAME * (step - 1) && game.rocks.len() == 2);
+        // Brown, with a little of the shot that is about to hit; then a blue flash.
+        let before = color(hit - Duration::from_millis(1));
+        assert!(before[0] > 150 && before[2] < 60, "{before:?}");
+        assert!(color(hit)[2] > 150, "{:?}", color(hit));
+    }
+
+    #[test]
+    fn rocks_fly_in_many_directions() {
+        let (mut game, mut random) = (Asteroids::new(1.0), Random::from(7));
+        (0..400).for_each(|_| game.arrive(&mut random, Duration::ZERO));
+        let eighth = |r: &Rock| (r.speed.1.atan2(r.speed.0).rem_euclid(TAU) / TAU * 8.0) as usize;
+        for part in 0..8 {
+            assert!(game.rocks.iter().filter(|r| eighth(r) == part).count() > 20);
         }
     }
 }

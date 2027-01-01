@@ -4,18 +4,27 @@
 # This driver also serves Windows Dynamic Lighting on other Logitech devices,
 # which stops working for them too. Asks for administrator rights. The keyboard drops out for a few seconds.
 param([switch]$Restore)
+$backup = Join-Path $PSScriptRoot 'driver-backup'
+if ($Restore -and -not (Get-ChildItem $backup -Recurse -Filter *.inf -ErrorAction SilentlyContinue)) {
+    throw "No backup found in $backup"
+}
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) {
+    if (-not $Restore) {
+        "This removes Logitech's lighting driver for every Logitech device on this PC."
+        'Restoring it from the backup has not been tested yet.'
+        if ((Read-Host 'Type yes to go on') -ne 'yes') { return }
+    }
     $a = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
     if ($Restore) { $a += ' -Restore' }
     Start-Process powershell -Verb RunAs -ArgumentList $a
     return
 }
-$backup = Join-Path $PSScriptRoot 'driver-backup'
 Start-Transcript (Join-Path $PSScriptRoot 'switch-driver.log') | Out-Null
 try {
     if ($Restore) {
         pnputil /add-driver "$backup\*.inf" /subdirs /install
+        if ($LASTEXITCODE -notin 0, 259, 3010) { throw "Restoring failed (pnputil: $LASTEXITCODE)." }
     } else {
         $packages = @(Get-ChildItem C:\Windows\INF\oem*.inf | Where-Object {
             (Get-Content $_.FullName -Raw) -match '(?m)^\s*CatalogFile\s*=\s*logi_lamparray\.cat' })
@@ -27,7 +36,11 @@ try {
             pnputil /export-driver $p.Name $to
             if ($LASTEXITCODE -or -not (Get-ChildItem $to -Filter *.inf)) { throw "Backup of $($p.Name) failed, nothing more removed." }
         }
-        foreach ($p in $packages) { pnputil /delete-driver $p.Name /uninstall }
+        foreach ($p in $packages) {
+            pnputil /delete-driver $p.Name /uninstall
+            # 3010: done, but Windows needs a restart.
+            if ($LASTEXITCODE -notin 0, 3010) { throw "Removing $($p.Name) failed (pnputil: $LASTEXITCODE)." }
+        }
         pnputil /scan-devices
     }
     Start-Sleep 5

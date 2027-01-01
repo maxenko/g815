@@ -77,7 +77,7 @@ pub fn keys() -> Vec<Key> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::look::led;
+    use crate::values::led;
     use std::collections::BTreeSet;
 
     #[test]

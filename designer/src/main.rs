@@ -5,9 +5,9 @@ mod themes;
 
 use g815::config::{MACRO_FILE, PROFILE_FILE, THEME_FILE};
 use g815::keyboard::update_time;
-use g815::look::{Animation, Rgb, led};
 use g815::player::{Frame, Player};
-use g815::{input, layout, programs, service};
+use g815::values::{Rgb, led};
+use g815::{actions, input, layout, programs, service};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -17,13 +17,12 @@ use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
 use tao::window::{Icon, Theme, WindowBuilder};
-use themes::{Skin, Themes, to_toml};
+use themes::{SETTINGS_FILE, Skin, Themes, to_toml};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, SM_CXICON, SM_CXSMICON, SYSTEM_METRICS_INDEX,
 };
-use wry::{WebContext, WebView, WebViewBuilder};
+use wry::{WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
-const PAGE: &str = include_str!("page.html");
 const SECOND: Duration = Duration::from_secs(1);
 /// How often to look for edits made outside this window.
 const SYNC: Duration = Duration::from_millis(250);
@@ -33,8 +32,10 @@ struct Preview {
     leds: Vec<u8>,
     player: Option<Player>,
     started: Instant,
+    /// When the colors change next.
     due: Option<Instant>,
     shown: BTreeMap<u8, Rgb>,
+    /// The changes of the last second.
     updates: VecDeque<Instant>,
 }
 
@@ -53,7 +54,7 @@ impl Preview {
         }
         let elapsed = now - self.started;
         match self.player.as_mut()?.frame(&self.leds, 1, elapsed) {
-            Frame::BuiltIn(Animation { .. }) => {
+            Frame::BuiltIn(_) => {
                 self.due = None;
                 self.shown.clear();
                 Some(json!({"type": "builtin"}))
@@ -91,8 +92,9 @@ struct App {
     folder: PathBuf,
     skin: Skin,
     preview: Preview,
-    /// What g815d should be left with on exit.
-    full: Option<String>,
+    /// The whole theme, while theme.toml may hold only a part of it, such as the one
+    /// frame that is being edited. It has to be written back before leaving.
+    whole_theme: Option<String>,
 }
 
 impl App {
@@ -127,8 +129,9 @@ impl App {
             replies.push(self.list());
         }
         let changed = |file| changes.files.contains(&file);
-        let settings = changes.files.contains(&"g815.toml");
-        if settings || changed(THEME_FILE) {
+        let settings = changed(SETTINGS_FILE);
+        // The theme in the settings counts only while there is no theme file.
+        if changed(THEME_FILE) || settings && !self.themes.has_theme() {
             replies.push(self.message(THEME_FILE));
         }
         // Profiles name macros, so the macros go first.
@@ -139,6 +142,15 @@ impl App {
             replies.push(self.message(PROFILE_FILE));
         }
         replies
+    }
+
+    /// Leave the whole theme on the keyboard, not the part that was being edited.
+    fn restore(&mut self) -> Result<(), String> {
+        if let Some(whole) = &self.whole_theme {
+            self.themes.apply(whole)?;
+            self.whole_theme = None;
+        }
+        Ok(())
     }
 
     /// Handle a message from the page; the replies go back to it.
@@ -168,12 +180,8 @@ impl App {
             }
             // Is this an action g815d knows? The page then puts it on a side key.
             Some("action") => {
-                let mut table = toml::Table::new();
-                table.insert(
-                    "G1".into(),
-                    toml::Value::try_from(&m["value"]).map_err(|e| e.to_string())?,
-                );
-                g815::config::Config::parse(&format!("[keys.M1]\n{table}"))?;
+                let value = toml::Value::try_from(&m["value"]).map_err(|e| e.to_string())?;
+                actions::action(&value)?;
                 vec![json!({"type": "action", "value": m["value"]})]
             }
             Some("programs") => {
@@ -200,7 +208,9 @@ impl App {
                 self.themes.set_macros(&m["data"])?;
                 vec![]
             }
-            // `look` is the whole theme, `now` the part to show: one frame, say.
+            // Show what is being edited, here and on the keyboard. `look` is the whole
+            // theme and `now` the part to show, such as one frame. With `write` false
+            // nothing was edited, so no file is touched.
             Some("show") => {
                 let (text, look) = to_toml(&m["now"])?;
                 let full = to_toml(&m["look"])?.0;
@@ -213,10 +223,13 @@ impl App {
                 {
                     self.preview.play(Player::new(look));
                 }
-                self.full = None;
-                if m["live"] == true {
+                if m["write"] == false {
+                    self.whole_theme = None;
+                } else if m["live"] == true {
+                    self.whole_theme = Some(full);
                     self.themes.apply(&text)?;
-                    self.full = Some(full);
+                } else {
+                    self.restore()?;
                 }
                 vec![]
             }
@@ -230,11 +243,13 @@ impl App {
             }
             Some("load") => {
                 vec![
-                    json!({"type": "loaded", "name": name, "edit": m["edit"], "look": self.themes.load(name)?}),
+                    json!({"type": "loaded", "name": name, "edit": m["edit"], "look": self.themes.open(name)?}),
                 ]
             }
             Some("save") => {
-                self.themes.save(name, &m["look"])?;
+                if !self.themes.save(name, &m["look"], m["force"] == true)? {
+                    return Ok(vec![json!({"type": "conflict", "name": name})]);
+                }
                 vec![
                     self.list(),
                     json!({"type": "saved", "name": name, "quiet": m["quiet"]}),
@@ -260,9 +275,28 @@ impl App {
     }
 }
 
+/// The page in one piece, so it never has to load anything. The scripts share one
+/// scope, and each uses what the ones before it define.
+fn page() -> String {
+    let script = [
+        include_str!("page/data.js"),
+        include_str!("page/state.js"),
+        include_str!("page/lights.js"),
+        include_str!("page/macros.js"),
+        include_str!("page/profiles.js"),
+        include_str!("page/host.js"),
+    ]
+    .join("\n");
+    include_str!("page/index.html")
+        .replacen("/*STYLE*/", include_str!("page/style.css"), 1)
+        .replacen("/*SCRIPT*/", &script, 1)
+}
+
 fn send(view: &WebView, message: &Value) {
+    // As text to parse, because written as code a macro named __proto__ would be lost.
+    let text = Value::String(message.to_string());
     // Only fails while the page is closing.
-    let _ = view.evaluate_script(&format!("host({message})"));
+    let _ = view.evaluate_script(&format!("host(JSON.parse({text}))"));
 }
 
 fn title_bar(skin: Skin) -> Theme {
@@ -314,7 +348,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .with_navigation_handler(|url| {
             url.starts_with("about:") || url.starts_with("data:text/html")
         })
-        .with_html(PAGE)
+        // F5 would reload the page and lose what is being edited.
+        .with_browser_accelerator_keys(false)
+        .with_html(page())
         .build(&window)?;
     let now = Instant::now();
     let mut app = App {
@@ -329,7 +365,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             shown: BTreeMap::new(),
             updates: VecDeque::new(),
         },
-        full: None,
+        whole_theme: None,
     };
     let mut status = now;
     let mut look_again = now;
@@ -346,11 +382,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                // Leave the whole theme playing, not the frame being edited.
-                if let Some(full) = app.full.take() {
-                    let _ = app.themes.apply(&full);
-                }
+                let _ = app.restore();
                 *flow = ControlFlow::Exit;
+                return;
+            }
+            // Also when Windows shuts down.
+            Event::LoopDestroyed => {
+                let _ = app.restore();
                 return;
             }
             _ => {}

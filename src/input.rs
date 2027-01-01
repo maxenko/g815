@@ -1,7 +1,10 @@
 //! Key names, and sending keys and text to Windows.
 use crate::Result;
+use windows_sys::Win32::System::StationsAndDesktops::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 
+/// Key names and their codes in Windows. Letters, digits, F keys and the number
+/// pad's digits are worked out in [`key`].
 const NAMED: &[(&str, u16)] = &[
     ("ctrl", 0x11),
     ("shift", 0x10),
@@ -116,6 +119,7 @@ fn send(inputs: &[INPUT]) {
     }
 }
 
+/// The event for pressing or releasing a key.
 fn entry(vk: u16, flags: u32) -> INPUT {
     let extended = matches!(vk, 0x21..=0x28 | 0x2C..=0x2E | 0x5B | 0x5D | 0x6F | 0x90 | 0xA3 | 0xA5 | 0xAD..=0xB3);
     let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
@@ -126,10 +130,21 @@ fn entry(vk: u16, flags: u32) -> INPUT {
     )
 }
 
+/// Whether the user's own desktop is showing. While the PC is locked, or Windows asks
+/// for permission, this program may not open what is on screen.
+pub fn desktop_is_open() -> bool {
+    unsafe {
+        let desktop = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS);
+        !desktop.is_null() && CloseDesktop(desktop) != 0
+    }
+}
+
+/// Press keys, in this order.
 pub fn down(vks: &[u16]) {
     send(&vks.iter().map(|&vk| entry(vk, 0)).collect::<Vec<_>>());
 }
 
+/// Let go of keys, the last one first.
 pub fn up(vks: &[u16]) {
     send(
         &vks.iter()
@@ -149,9 +164,11 @@ pub fn change(up: &[u16], down: &[u16]) {
     );
 }
 
+/// Type text, whatever the keyboard language is.
 pub fn type_text(text: &str) {
     let inputs: Vec<_> = text
-        .replace('\n', "\r")
+        .replace("\r\n", "\n") // as some editors save it
+        .replace('\n', "\r") // the Enter key
         .encode_utf16()
         .flat_map(|u| [0, KEYEVENTF_KEYUP].map(|f| keyboard_input(0, u, KEYEVENTF_UNICODE | f)))
         .collect();
@@ -161,6 +178,13 @@ pub fn type_text(text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs someone signed in and the PC unlocked, so only on request.
+    #[test]
+    #[ignore]
+    fn the_desktop_is_open_while_the_pc_is_in_use() {
+        assert!(desktop_is_open());
+    }
 
     #[test]
     fn every_key_that_can_be_pressed_has_a_code() {

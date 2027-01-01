@@ -11,9 +11,9 @@ pub type Point = (f64, f64);
 
 /// How often moving shapes are redrawn.
 pub const FRAME: Duration = Duration::from_millis(40);
-/// The board.
-pub const FIELD: Point = (23.5, 7.5);
-/// Fading light behind a shot.
+/// The right and bottom edges of the keys.
+pub const FIELD: Point = (24.0, 7.5);
+/// How long the fading light behind a shot is, in key widths.
 const TRAIL: f64 = 3.5;
 /// The distance between looks for a hit, and how close counts as one.
 const LOOK: f64 = 0.25;
@@ -231,6 +231,14 @@ mod tests {
             }
         }
         (seen, hit)
+    }
+
+    #[test]
+    fn the_field_ends_where_the_keys_do() {
+        let keys = layout::keys();
+        let right = keys.iter().map(|k| k.x + k.w).fold(0.0, f64::max);
+        let bottom = keys.iter().map(|k| k.y + k.h).fold(0.0, f64::max);
+        assert_eq!((right, bottom), FIELD);
     }
 
     #[test]

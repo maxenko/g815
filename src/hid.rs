@@ -34,6 +34,7 @@ fn last_error(what: &str) -> String {
     format!("{what}: {}", std::io::Error::last_os_error())
 }
 
+/// Every HID device that is plugged in.
 fn interface_paths() -> Vec<String> {
     unsafe {
         let mut guid = std::mem::zeroed();

@@ -1,5 +1,5 @@
-//! Which program is in front, and which are running. Names come from Windows'
-//! list of processes, so no program is ever opened or read.
+//! Which program is in front, and which are running. Names come from Windows' list of
+//! processes, so no other program is ever opened or read.
 use crate::{Result, wide};
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};

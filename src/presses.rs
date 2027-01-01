@@ -1,7 +1,7 @@
 //! Which keys are being pressed, as the lights on them. Used only while a mode that
 //! reacts to keys is playing. Presses are passed on and forgotten: never kept,
 //! counted or written anywhere.
-use crate::look::led;
+use crate::values::led;
 use crate::{Result, wide};
 use std::ptr::{null, null_mut};
 use std::sync::mpsc::{Receiver, channel};

@@ -1,9 +1,10 @@
 //! Themes and side keys that go with a program.
 use crate::Result;
-use crate::config::{Actions, SIDE_KEYS, action};
-use crate::look::{Look, bank_number, table};
+use crate::actions::{Actions, action, read_side_keys};
+use crate::look::Look;
 use crate::macros::Macro;
 use crate::programs::Programs;
+use crate::values::{flag, table, unknown_names};
 use std::collections::HashMap;
 use std::sync::Arc;
 use toml::{Table, Value};
@@ -79,13 +80,17 @@ pub fn parse(
                 default.unwrap_or("")
             ));
         }
-        let background = t
-            .get("background")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        for unknown in unknown_names(t, &NAMES) {
+            problems.push(format!("{program}: {unknown}"));
+        }
+        if !program.contains('.') || program.contains(['/', '\\']) {
+            problems.push(format!(
+                "{program}: the program should be a file name such as game.exe"
+            ));
+        }
         profiles.push(Profile {
+            background: flag(t, "background").map_err(|e| format!("{program}: {e}"))?,
             program,
-            background,
             look,
             actions,
         });
@@ -93,6 +98,18 @@ pub fn parse(
     Ok(profiles)
 }
 
+/// Everything that can be set in a profile.
+const NAMES: [&str; 7] = [
+    "name",
+    "program",
+    "theme",
+    "background",
+    "default",
+    "keys",
+    "versions",
+];
+
+/// A list of sections, such as `[[profiles]]`.
 fn tables<'a>(t: &'a Table, name: &str) -> Result<Vec<&'a Table>> {
     let Some(list) = t.get(name) else {
         return Ok(Vec::new());
@@ -107,33 +124,25 @@ fn tables<'a>(t: &'a Table, name: &str) -> Result<Vec<&'a Table>> {
     list.iter().map(each).collect()
 }
 
+/// The side keys of a profile or version. Text is the name of a macro or a shortcut;
+/// if it is neither, the macro may be gone, so only that key is left out.
 fn actions(t: &Table, macros: &Macros, mut problem: impl FnMut(String)) -> Result<Actions> {
-    let mut actions = Actions::new();
-    let keys = table(t, "keys")?;
-    for bank in keys.keys() {
-        for (key, value) in &table(&keys, bank)? {
-            let side = key.strip_suffix("_hold").unwrap_or(key);
-            if !SIDE_KEYS.contains(&side) {
-                return Err(format!("unknown side key {key:?}"));
+    read_side_keys(&table(t, "keys")?, |key, value| {
+        if let Some(found) = value.as_str().and_then(|name| macros.get(name)) {
+            if key.ends_with("_hold") {
+                problem(format!("{key}: a macro cannot be a hold action"));
+                return Ok(None);
             }
-            let action = match value.as_str().and_then(|name| macros.get(name)) {
-                Some(_) if side != key => Err("a macro cannot be a hold action".into()),
-                Some(found) => Ok(found.clone().into()),
-                None => action(value),
-            };
-            match action {
-                Ok(action) => {
-                    actions.insert((bank_number(bank)?, key.clone()), action);
-                }
-                // It may name a macro that is gone.
-                Err(_) if value.is_str() => {
-                    problem(format!("{key}: {value} is not a macro or a shortcut"));
-                }
-                Err(e) => return Err(format!("{key}: {e}")),
-            }
+            return Ok(Some(found.clone().into()));
         }
-    }
-    Ok(actions)
+        match action(value) {
+            Err(_) if value.is_str() => {
+                problem(format!("{key}: {value} is not a macro or a shortcut"));
+                Ok(None)
+            }
+            read => read.map(Some),
+        }
+    })
 }
 
 /// The profile to use now: the program in front, else one that stays on.

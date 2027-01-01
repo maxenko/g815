@@ -3,10 +3,9 @@
 use crate::Result;
 use crate::modes::Mode;
 use crate::timeline::Timeline;
+use crate::values::{Rgb, bank_number, key_colors, number, rgb, table};
 use std::collections::{BTreeMap, HashMap};
 use toml::{Table, Value};
-
-pub type Rgb = [u8; 3];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -31,6 +30,7 @@ pub struct Animation {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
+    /// Every key without a color of its own.
     pub base: Rgb,
     pub animation: Option<Animation>,
     pub timeline: Option<Timeline>,
@@ -50,90 +50,18 @@ const DIRECTIONS: [(&str, u8); 6] = [
     ("in", 8),
 ];
 
-/// The light with this name.
-pub fn led(name: &str) -> Option<u8> {
-    const FROM_ENTER: &str = "enter esc backspace tab space minus equals lbracket rbracket \
-        backslash iso_hash semicolon quote grave comma period slash capslock";
-    const FROM_PRINT: &str = "printscreen scrolllock pause insert home pageup delete end pagedown \
-        right left down up numlock num_slash num_star num_minus num_plus num_enter num1 num2 num3 \
-        num4 num5 num6 num7 num8 num9 num0 num_dot iso_backslash menu";
-    const MODIFIERS: &str = "lctrl lshift lalt lwin rctrl rshift ralt rwin";
-    const MEDIA: &str = "play mute next previous";
-    if let &[c] = name.as_bytes() {
-        return "abcdefghijklmnopqrstuvwxyz1234567890"
-            .find(c as char)
-            .map(|i| i as u8 + 1);
-    }
-    let numbered = |prefix, last, offset| {
-        name.strip_prefix(prefix)
-            .and_then(|n: &str| n.parse::<u8>().ok())
-            .filter(|n| (1..=last).contains(n))
-            .map(|n| n + offset)
-    };
-    let listed = |list: &str, first: u8| {
-        list.split_whitespace()
-            .position(|n| n == name)
-            .map(|i| first + i as u8)
-    };
-    numbered("f", 12, 54)
-        .or_else(|| numbered("g", 5, 179))
-        .or_else(|| listed(FROM_ENTER, 37))
-        .or_else(|| listed(FROM_PRINT, 67))
-        .or_else(|| listed(MODIFIERS, 104))
-        .or_else(|| listed(MEDIA, 155))
-        .or((name == "brightness").then_some(153))
-        .or((name == "logo").then_some(210))
-}
-
-pub(crate) fn bank_number(name: &str) -> Result<u8> {
-    match name {
-        "all" => Ok(0),
-        "M1" => Ok(1),
-        "M2" => Ok(2),
-        "M3" => Ok(3),
-        _ => Err(format!("unknown bank {name:?}")),
-    }
-}
-
-pub(crate) fn rgb(value: &Value, scale: f64) -> Result<Rgb> {
-    let bad = || format!("color {value} is not \"RRGGBB\"");
-    let hex = value.as_str().ok_or_else(bad)?.trim_start_matches('#');
-    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(bad());
-    }
-    let n = u32::from_str_radix(hex, 16).map_err(|_| bad())?;
-    Ok([n >> 16, n >> 8, n].map(|c| ((c & 0xFF) as f64 * scale).round() as u8))
-}
-
-/// The single-key colors in a `keys` sub-table.
-pub(crate) fn key_colors(parent: &Table, scale: f64) -> Result<BTreeMap<u8, Rgb>> {
-    let mut colors = BTreeMap::new();
-    for (name, color) in &table(parent, "keys")? {
-        let id = led(&name.to_lowercase()).ok_or_else(|| format!("unknown light {name:?}"))?;
-        colors.insert(id, rgb(color, scale)?);
-    }
-    Ok(colors)
-}
-
-/// A sub-table, or an empty one if it is missing.
-pub(crate) fn table(parent: &Table, name: &str) -> Result<Table> {
-    match parent.get(name) {
-        None => Ok(Table::new()),
-        Some(Value::Table(t)) => Ok(t.clone()),
-        Some(_) => Err(format!("{name} should be a section")),
-    }
-}
-
-/// A whole number, or `default` if it is missing.
-pub(crate) fn number(parent: &Table, name: &str, default: i64) -> Result<i64> {
-    parent.get(name).map_or(Ok(default), |v| {
-        v.as_integer()
-            .filter(|n| *n >= 0)
-            .ok_or_else(|| format!("{name} should be a whole number"))
-    })
-}
-
 impl Look {
+    /// Everything that can be set in a theme.
+    pub const NAMES: [&str; 7] = [
+        "color",
+        "brightness",
+        "keys",
+        "banks",
+        "animation",
+        "timeline",
+        "mode",
+    ];
+
     /// A theme file: the contents of the settings' `[lights]` section.
     pub fn parse(text: &str) -> Result<Self> {
         Self::from_table(&text.parse().map_err(|e| format!("{e}"))?)
@@ -205,6 +133,7 @@ impl Look {
         })
     }
 
+    /// The colors of these lights while a bank is selected.
     pub fn colors(&self, leds: &[u8], bank: u8) -> BTreeMap<u8, Rgb> {
         leds.iter()
             .map(|&id| {
@@ -225,6 +154,7 @@ impl Look {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::values::led;
 
     #[test]
     fn a_theme_sets_scaled_colors_and_every_key_the_designer_draws() {

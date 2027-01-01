@@ -1,22 +1,28 @@
 //! Turns side-key notices into effects. No I/O, so it can be tested alone.
-use crate::config::{Action, Config};
+use crate::actions::Action;
+use crate::config::Config;
 use crate::macros::{Macro, Repeat};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
+/// What the service should do next.
 #[derive(Debug, PartialEq)]
 pub enum Effect {
+    /// Press these keys, or let go of them.
     Down(Vec<u16>),
     Up(Vec<u16>),
+    /// Carry out a whole action.
     Perform(Action),
     /// Play this key's macro, or stop it if it is a toggle already playing.
     Play(String, Arc<Macro>),
     /// The key was let go, which ends its macro.
     Finish(String),
+    /// Another bank was selected.
     Bank(u8),
 }
 
+/// The keyboard reports its side keys in three groups.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Source {
     GKeys,
@@ -24,12 +30,15 @@ pub enum Source {
     Mr,
 }
 
+/// What is going on with the side keys.
 pub struct Session {
     pub config: Config,
     pub bank: u8,
+    /// The keys that are down, one bit each, for every [`Source`].
     masks: [u8; 3],
     /// Keys with a hold action, still undecided: deadline, tap, hold.
     pending: BTreeMap<String, (Instant, Option<Action>, Action)>,
+    /// What each side key is holding down.
     held: BTreeMap<String, Vec<u16>>,
     /// Keys whose macro lasts as long as they are down.
     playing: BTreeSet<String>,
@@ -102,7 +111,9 @@ impl Session {
             return Some(Effect::Finish(name.into()));
         }
         if let Some(keys) = self.held.remove(name) {
-            return Some(Effect::Up(keys));
+            // Not those that another side key is still holding.
+            let free = |k: &u16| !self.held.values().any(|other| other.contains(k));
+            return Some(Effect::Up(keys.into_iter().filter(free).collect()));
         }
         self.pending.remove(name)?.1.map(Effect::Perform)
     }
@@ -112,6 +123,7 @@ impl Session {
         self.pending.values().map(|p| p.0).min()
     }
 
+    /// Turn keys that have been down for long enough into holds.
     pub fn tick(&mut self, now: Instant) -> Vec<Effect> {
         let due: Vec<_> = self
             .pending
@@ -140,7 +152,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Step;
+    use crate::actions::Step;
     use std::time::Duration;
 
     fn session() -> Session {
@@ -154,6 +166,16 @@ mod tests {
         assert_eq!(s.keys(Source::GKeys, 0b11, t), [Effect::Down(vec![0x7D])]);
         assert_eq!(s.keys(Source::GKeys, 0b10, t), [Effect::Up(vec![0x7C])]);
         assert_eq!(s.release_all(), [Effect::Up(vec![0x7D])]);
+    }
+
+    #[test]
+    fn a_key_in_two_chords_stays_down_until_both_are_released() {
+        let config = Config::parse("[keys.M1]\nG1='shift+a'\nG2='shift+b'").unwrap();
+        let (mut s, t) = (Session::new(config), Instant::now());
+        s.keys(Source::GKeys, 0b11, t);
+        assert_eq!(s.keys(Source::GKeys, 0b10, t), [Effect::Up(vec![0x41])]);
+        let last = [Effect::Up(vec![0x10, 0x42])];
+        assert_eq!(s.keys(Source::GKeys, 0, t), last);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Frame-by-frame animation, played by this program rather than the keyboard.
 use crate::Result;
-use crate::look::{Rgb, key_colors, number, rgb};
+use crate::values::{Rgb, key_colors, mix, number, rgb};
 use std::collections::BTreeMap;
 use std::time::Duration;
 use toml::{Table, Value};
@@ -56,7 +56,7 @@ impl Curve {
                     {
                         Ok(Curve::Bezier([x1, y1, x2, y2]))
                     }
-                    _ => Err("a curve is four numbers: x1, y1, x2, y2, with x from 0 to 1".into()),
+                    _ => Err("a curve is four numbers: x1, y1, x2, y2, with x from 0 to 1 and y from -2 to 3".into()),
                 };
             }
             Some(other) => return Err(format!("unknown curve {other}")),
@@ -92,18 +92,6 @@ impl Curve {
         }
         bezier(y1, y2, (low + high) / 2.0)
     }
-}
-
-/// Mix two colors. Blends move in steps of 4 out of 255: too small to see, and
-/// it lets similar keys share a command.
-pub(crate) fn mix(a: Rgb, b: Rgb, amount: f64) -> Rgb {
-    std::array::from_fn(|i| {
-        if a[i] == b[i] {
-            return a[i];
-        }
-        let value = f64::from(a[i]) + (f64::from(b[i]) - f64::from(a[i])) * amount;
-        ((value / 4.0).round() * 4.0).clamp(0.0, 255.0) as u8
-    })
 }
 
 impl Timeline {

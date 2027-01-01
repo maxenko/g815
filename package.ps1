@@ -1,6 +1,8 @@
 # Builds dist\g815-<version>-windows-x64.zip with its checksum and license notices.
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
+Push-Location $PSScriptRoot
+try { # until the end, to return to the folder it was started from
+
 # Keep this PC's folder names, and so the user name, out of the programs.
 $cargo = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
 $before = $env:CARGO_ENCODED_RUSTFLAGS
@@ -18,8 +20,9 @@ $app = $meta.packages | Where-Object name -eq 'g815'
 $name = "g815-$($app.version)-windows-x64"
 $out = "dist\$name"
 if (Test-Path $out) { Remove-Item -Recurse $out }
-New-Item -ItemType Directory $out | Out-Null
+New-Item -ItemType Directory $out, $out\docs | Out-Null
 Copy-Item target\release\g815.exe, target\release\g815d.exe, target\release\g815-designer.exe, g815.toml, install.ps1, switch-driver.ps1, README.md, docs\AGENTS.md, LICENSE $out
+Copy-Item docs\images $out\docs\images -Recurse # for the README
 
 $used = cargo tree --workspace --prefix none --edges normal --locked --target x86_64-pc-windows-msvc --format '{p}' |
     ForEach-Object { ($_ -split ' ')[0] } | Sort-Object -Unique
@@ -31,7 +34,12 @@ $notices = foreach ($p in $meta.packages | Where-Object { $_.name -in $used -and
     "==== $($p.name) $($p.version) ($($p.license)) ===="
     foreach ($f in $files) { "-- $($f.Name) --"; Get-Content $f.FullName -Raw }
 }
+# Rust's standard library is linked into the programs too.
+$rust = Join-Path (rustc --print sysroot) 'share\doc\rust'
+$notices += "==== Rust standard library (MIT OR Apache-2.0) ====", (Get-Content licenses\rust.txt -Raw)
 $notices | Out-File "$out\THIRD-PARTY-LICENSES.txt" -Encoding utf8
 Compress-Archive "$out\*" "dist\$name.zip" -Force
 [IO.File]::WriteAllText("$PSScriptRoot\dist\$name.zip.sha256", "$((Get-FileHash "dist\$name.zip").Hash.ToLower())  $name.zip`n")
 Get-ChildItem $out, "dist\$name.zip*" | Select-Object Name, Length
+
+} finally { Pop-Location }

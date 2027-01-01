@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<!-- The designer's window: every control on it. The program puts the styles and scripts into
+     the two marked places, so the page is one piece and loads nothing. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>G815 Designer</title>
+<style>
+/*STYLE*/
+</style>
+</head>
+<body>
+
+<header>
+  <svg id="mark" fill="currentColor" role="img" aria-label="G815"></svg>
+  <div role="tablist" id="tabs"></div>
+  <div id="file">
+    <select id="themes" aria-label="Saved themes"></select>
+    <input type="text" id="name" placeholder="Theme name" maxlength="60" aria-label="Theme name">
+    <button id="save">Save</button>
+    <button id="delete">Delete</button>
+    <button id="live" title="Show your edits on the keyboard as you make them">Live on keyboard</button>
+  </div>
+</header>
+
+<!-- Asks what a side key should do -->
+<dialog id="ask">
+  <form method="dialog">
+    <h2></h2>
+    <div class="row">
+      <select id="akind" aria-label="What it does">
+        <option value="keys">Press keys</option>
+        <option value="text">Type text</option>
+        <option value="open">Open a link, file or program</option>
+      </select>
+    </div>
+    <div class="row">
+      <input type="text" id="avalue" spellcheck="false" autocomplete="off" aria-label="Value">
+      <button type="button" id="arec">Record</button>
+    </div>
+    <p class="hint" role="status"></p>
+    <div class="row">
+      <button type="button" id="aok">Put on key</button>
+      <button type="button" id="ano">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Shown while a profile's theme is open in the usual tabs -->
+<div id="editing" hidden>
+  <span></span>
+  <button id="done">Save and go back</button>
+  <button id="drop">Discard changes</button>
+</div>
+
+<main>
+  <div id="spine" lang="ja" aria-hidden="true">キーボード</div>
+  <div id="board"><div id="keys" role="group" aria-label="Keyboard"></div></div>
+  <span></span>
+  <div id="info">
+    <span aria-hidden="true">046D:C33F</span>
+    <span id="count"></span>
+    <button id="run" hidden>Start the keyboard program</button>
+    <span id="rate"></span>
+    <select id="skin" aria-label="Window colors">
+      <option value="grey">Grey</option>
+      <option value="charcoal">Charcoal</option>
+      <option value="petrol">Petrol</option>
+    </select>
+  </div>
+</main>
+
+<div id="error" role="alert"></div>
+<!-- Follows the pointer while a swatch is dragged -->
+<div id="chip" hidden></div>
+
+<section>
+  <div class="row" id="common">
+    <span class="row ink">
+      <input type="color" id="color" aria-label="Paint color">
+      <input type="text" id="hex" maxlength="7" aria-label="Paint color as hex">
+      <span id="swatches"></span>
+    </span>
+    <label>Brightness <input type="range" id="brightness" min="0" max="100"><output></output></label>
+    <!-- Undo and Redo move to the row of whichever tab is open -->
+    <span class="row" id="uslot"><button id="undo">Undo</button><button id="redo">Redo</button></span>
+  </div>
+  <div class="row ink">
+    <button id="fill">Fill keyboard</button>
+    <select id="group" aria-label="Paint a group of keys"></select>
+    <button id="gpaint">Paint</button>
+    <button id="clear">Clear painted keys</button>
+    <span class="hint">Click or drag to paint, or drop a swatch on a key.
+      Right-click erases, Alt-click picks a color.</span>
+  </div>
+
+  <div id="p-frames">
+    <div>
+      <div class="row">
+        <button id="play">Play</button>
+        <button id="add">Add frame</button>
+        <button id="dup">Duplicate</button>
+        <button id="left">Move left</button>
+        <button id="right">Move right</button>
+        <button id="del">Delete frame</button>
+        <label>Repeat
+          <select id="playback">
+            <option value="loop">Loop</option>
+            <option value="ping-pong">Back and forth</option>
+            <option value="once">Once</option>
+          </select>
+        </label>
+      </div>
+      <div id="frames"></div>
+    </div>
+    <div id="edit">
+      <svg id="curve" width="170" height="170" viewBox="0 0 170 170" role="group"
+        aria-label="Blend curve"></svg>
+      <div>
+        <div class="row">
+          <label>Time to next frame <input type="number" id="ms" min="20" max="60000" step="10"> ms</label>
+        </div>
+        <div class="row" id="presets"></div>
+        <p class="hint">The curve sets how this frame blends into the next.
+          Drag the two handles to shape it.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="p-mode">
+    <div id="kinds"></div>
+    <p class="hint" id="about"></p>
+    <div class="row">
+      <label id="l1"><span></span><input type="color" id="c1"></label>
+      <label id="l2"><span></span><input type="color" id="c2"></label>
+      <label id="l3"><span></span><input type="color" id="c3"></label>
+      <label id="ld">Direction <select id="dir"></select></label>
+      <label id="lw"><input type="checkbox" id="whole"> Whole keyboard in one color</label>
+      <label id="lz">Zombie speed <input type="range" id="zspeed" min="5" max="100"><output></output></label>
+      <label id="lp">Speed <input type="range" id="speed" min="0" max="100"><output></output></label>
+    </div>
+  </div>
+
+  <!-- "has" marks what needs a macro to work on -->
+  <div id="p-macro" hidden>
+    <div>
+      <div class="row">
+        <select id="macros" aria-label="Macros"></select>
+        <button id="mnew">New macro</button>
+        <span class="row has">
+          <input type="text" id="mname" maxlength="40" aria-label="Macro name">
+          <button id="mdel">Delete macro</button>
+        </span>
+        <span class="row" id="mslot"></span>
+      </div>
+      <div class="row has">
+        <label>Play
+          <select id="repeat">
+            <option value="once">Once</option>
+            <option value="held">While held</option>
+            <option value="toggle">Until pressed again</option>
+          </select>
+        </label>
+        <label title="Each step lasts up to this much longer or shorter, different every time">
+          Jitter <input type="range" id="jitter" min="0" max="50"><output></output></label>
+        <button id="record" title="Ctrl+Enter also stops the recording">Record keys</button>
+        <button id="slow">Show slowly</button>
+      </div>
+      <div class="row has">
+        <label>Motion <select id="motion"></select></label>
+        <label>with
+          <select id="dirs">
+            <option value="left down right up">arrow keys</option>
+            <option value="a s d w">WASD</option>
+          </select>
+        </label>
+        <label>then press <select id="hit"></select></label>
+        <button id="madd">Add motion</button>
+        <button id="mirror" title="Swap left and right, for facing the other way">Mirror left/right</button>
+      </div>
+      <div id="steps" class="has"></div>
+      <div class="row has">
+        <button id="sadd">Add step</button>
+        <button id="sdup">Duplicate</button>
+        <button id="sleft">Move left</button>
+        <button id="sright">Move right</button>
+        <button id="sdel">Delete step</button>
+        <label>Hold for <input type="number" id="sms" min="5" max="60000"> ms</label>
+        <button id="sall">Same for all steps</button>
+        <span id="total"></span>
+      </div>
+    </div>
+    <div>
+      <div id="grid" class="sidekeys"></div>
+      <p class="hint">Click a side key to put this macro on it, and again to take it off.
+        Click keys on the keyboard above to hold them in the chosen step.
+        Everything is saved as you go.</p>
+      <p class="hint">Some online games ban macros, and games can tell these key presses come from
+        software.</p>
+    </div>
+  </div>
+
+  <!-- "pro" marks what needs a profile to work on -->
+  <div id="p-profile" hidden>
+    <div>
+      <div class="row">
+        <label>Add a profile for <select id="padd"></select></label>
+        <button id="paddgo">Add</button>
+        <label class="pick">Browse…<input type="file" id="pfile" accept=".exe"></label>
+      </div>
+      <div class="row pro">
+        <select id="plist" aria-label="Profiles"></select>
+        <input type="text" id="pname" maxlength="40" aria-label="Profile name">
+        <button id="pdel">Delete profile</button>
+        <span class="row" id="pslot"></span>
+      </div>
+      <div class="row pro">
+        <label>Program <input type="text" id="pprog" maxlength="100" spellcheck="false"></label>
+        <label><input type="checkbox" id="pback"> Keep on in the background</label>
+      </div>
+      <div class="row pro">
+        <label>Version <select id="vlist"></select></label>
+        <input type="text" id="vname" maxlength="40" aria-label="Version name">
+        <button id="vadd">Add version</button>
+        <button id="vdef">Make default</button>
+        <button id="vdel">Delete version</button>
+      </div>
+      <div class="row pro">
+        <label>Theme <select id="ptheme"></select></label>
+        <button id="pedit">Edit this theme</button>
+      </div>
+      <p class="hint">A profile turns on when its program is the window in front, and your usual theme
+        comes back when you switch away. Versions, such as one per hero, start from Main and change only
+        what you set; the default one is used. While this designer is in front, the keyboard shows your
+        usual theme.</p>
+    </div>
+    <div class="pro">
+      <div id="pgrid" class="sidekeys"></div>
+      <p class="hint">Side keys for this program: a shortcut, text, something to open, or a macro from the
+        Macros tab. “Usual” keys work as they do everywhere else.</p>
+    </div>
+  </div>
+</section>
+
+<script>
+/*SCRIPT*/
+</script>
+</body>
+</html>

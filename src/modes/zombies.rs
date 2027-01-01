@@ -1,9 +1,9 @@
 //! The zombie chase: one survivor, more and more zombies, and bullets that appear
 //! where the user presses a key.
-use crate::bullets::{Bullets, Target};
-use crate::look::Rgb;
-use crate::modes::{BLACK, Board, Random};
-use crate::timeline::mix;
+use super::bullets::{Bullets, Target};
+use crate::board::Board;
+use crate::random::Random;
+use crate::values::{BLACK, Rgb, mix};
 use std::time::Duration;
 
 /// Steps between new zombies: at first, less for every kill, and at least.
@@ -19,24 +19,34 @@ const RELOAD: usize = 3;
 const SHOT: f64 = 2.0;
 const DEATH: Duration = Duration::from_millis(1000);
 
+/// Keys are numbered as on the [`Board`] everywhere in this file.
 struct Zombie {
     id: u32,
     at: usize,
 }
 
+/// The end of a chase: the infection spreads from where the survivor was caught.
+struct Caught {
+    /// How many steps each key is from there.
+    distance: Vec<usize>,
+    /// Steps since then.
+    steps: usize,
+}
+
 pub struct Zombies {
+    /// The survivor.
     runner: usize,
     zombies: Vec<Zombie>,
+    /// Zombies so far, which also numbers them.
     born: u32,
     /// Steps until the next one.
     next: usize,
     kills: usize,
-    /// Since the chase began, then since the catch.
-    steps: usize,
-    /// How far each key is from where the runner was caught.
-    caught: Option<Vec<usize>>,
+    caught: Option<Caught>,
+    /// Bullets lying around, and how many the survivor carries.
     bullets: Vec<usize>,
     ammo: usize,
+    /// Steps until the survivor can shoot again.
     reload: usize,
     shots: Bullets,
     /// Where zombies are hit, and when.
@@ -66,7 +76,6 @@ impl Zombies {
             born: 1,
             next: SPAWN[0],
             kills: 0,
-            steps: 0,
             caught: None,
             bullets: Vec::new(),
             ammo: 0,
@@ -100,15 +109,15 @@ impl Zombies {
         }
     }
 
-    /// `now` is when this step starts.
-    /// `speed` is how likely a zombie is to move; the survivor always can.
+    /// Play one step, which starts at `now`. `speed` is how likely a zombie is to
+    /// move in it; the survivor always can.
     pub fn step(&mut self, board: &Board, random: &mut Random, speed: f64, now: Duration) {
-        self.steps += 1;
         self.dying
             .retain(|(_, died)| now.saturating_sub(*died) < DEATH);
-        if let Some(caught) = &self.caught {
+        if let Some(caught) = &mut self.caught {
+            caught.steps += 1;
             // Everyone is infected; linger, then start over.
-            if self.steps > caught.iter().max().unwrap_or(&0) + 12 {
+            if caught.steps > caught.distance.iter().max().unwrap_or(&0) + 12 {
                 *self = Self::new(board, random, self.period);
             }
             return;
@@ -116,8 +125,10 @@ impl Zombies {
         self.run(board, random, speed);
         self.chase(board, random, speed);
         if self.zombie_on(self.runner) {
-            self.caught = Some(board.steps_from(&[self.runner]));
-            self.steps = 0;
+            self.caught = Some(Caught {
+                distance: board.steps_from(&[self.runner]),
+                steps: 0,
+            });
             return;
         }
         self.shoot(board, now);
@@ -175,6 +186,7 @@ impl Zombies {
         }
     }
 
+    /// Move the zombies closer, and let new ones appear.
     fn chase(&mut self, board: &Board, random: &mut Random, speed: f64) {
         let scent = board.steps_from(&[self.runner]);
         for z in 0..self.zombies.len() {
@@ -202,6 +214,7 @@ impl Zombies {
         }
     }
 
+    /// Fire at the closest zombie, and move the shots that are in the air.
     fn shoot(&mut self, board: &Board, now: Duration) {
         let targets: Vec<Target> = self
             .zombies
@@ -239,10 +252,10 @@ impl Zombies {
 
     /// Whether something moves or fades between steps.
     pub fn is_lively(&self) -> bool {
-        !self.dying.is_empty() || self.shots.is_lit()
+        self.caught.is_none() && (!self.dying.is_empty() || self.shots.is_lit())
     }
 
-    /// `colors` are the survivor and the zombies.
+    /// The color of a key. `colors` are the survivor and the zombies.
     pub fn color(
         &self,
         board: &Board,
@@ -252,7 +265,7 @@ impl Zombies {
         now: Duration,
     ) -> Rgb {
         if let Some(caught) = &self.caught {
-            let infected = caught[i] <= self.steps || self.zombie_on(i);
+            let infected = caught.distance[i] <= caught.steps || self.zombie_on(i);
             return if infected { colors[1] } else { BLACK };
         }
         if i == self.runner {
@@ -277,7 +290,7 @@ impl Zombies {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bullets::FRAME;
+    use crate::modes::bullets::FRAME;
 
     const STEP: Duration = Duration::from_millis(140);
     const COLORS: [Rgb; 2] = [[255; 3], [255, 0, 0]];
